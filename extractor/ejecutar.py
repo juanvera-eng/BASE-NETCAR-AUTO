@@ -55,6 +55,7 @@ def ejecutar():
             return
         solicitud = control["ejecucion"]["id"]
 
+    publicar = os.getenv("NETCAR_PUBLISH_ENABLED") == "true"
     fase = "descarga"
     try:
         with TemporaryDirectory(prefix="netcar-8b-") as directorio:
@@ -63,10 +64,10 @@ def ejecutar():
             fase = "validación"
             if not operacion("validar", id=solicitud)["ok"]:
                 raise RuntimeError("Venció la ejecución.")
-            filas = filas_publicables(archivo)
+            filas = filas_publicables(archivo, validar_sin_nds_factura=not publicar)
         if not filas:
             resultado = operacion("sin_datos", id=solicitud)
-        elif os.getenv("NETCAR_PUBLISH_ENABLED") != "true":
+        elif not publicar:
             resultado = operacion("prueba", id=solicitud, filas=len(filas))
         else:
             fase = "publicación"

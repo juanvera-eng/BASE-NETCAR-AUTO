@@ -52,7 +52,7 @@ def leer_tablas(contenido):
     return tablas
 
 
-def leer_formato(archivo, hoja=None):
+def leer_formato(archivo, hoja=None, *, validar_sin_nds_factura=False):
     contenido = Path(archivo).read_bytes()
     try:
         tablas = leer_tablas(contenido)
@@ -60,6 +60,7 @@ def leer_formato(archivo, hoja=None):
         raise FormatoReporte(f"No se pudo abrir el Excel exportado ({type(error).__name__}).") from None
     esperadas = [netcar.clave(col["heading"]) for col in COLUMNAS]
     requeridas = Counter(esperadas)
+    nds_factura = netcar.clave("NDS FACTURA")
     candidatas = []
     mejor = Counter()
     for nombre, valores in tablas.items():
@@ -79,15 +80,24 @@ def leer_formato(archivo, hoja=None):
             encontradas = Counter({k: len(v) for k, v in posiciones.items()})
             if sum((encontradas & requeridas).values()) > sum((mejor & requeridas).values()):
                 mejor = encontradas
-            if encontradas != requeridas:
+            sin_nds = encontradas == requeridas - Counter({nds_factura: 1})
+            if encontradas != requeridas and not (validar_sin_nds_factura and sin_nds):
                 continue
-            orden = [posiciones[clave].popleft() for clave in esperadas]
+            if sin_nds:
+                conocidos = set(encabezados).difference(requeridas)
+                opciones = sorted(k for k in conocidos if re.fullmatch(r"nds[a-z]{0,24}|factura[a-z]{0,24}nds", k))
+                print("Validación parcial: 119/120 encabezados. Falta NDS FACTURA.", flush=True)
+                if opciones:
+                    print("Posibles etiquetas NDS: " + ", ".join(opciones[:5]) + ".", flush=True)
+            orden = [posiciones[clave].popleft() for clave in esperadas if posiciones[clave]]
             columnas, usados = [], Counter()
             for col in COLUMNAS:
                 base = col["heading"].strip()
                 usados[base] += 1
                 columnas.append(base if usados[base] == 1 else f"{base} [{usados[base]}]")
             datos = valores.iloc[i + 1:, orden].copy().dropna(how="all")
+            if sin_nds:
+                datos.insert(esperadas.index(nds_factura), "NDS FACTURA", None)
             datos.columns = columnas
             candidatas.append((nombre, datos.reset_index(drop=True), columnas))
             break
@@ -133,8 +143,8 @@ def convertir(valor, columna):
     return str(valor)
 
 
-def filas_publicables(archivo, hoja=None, *, depurar=True):
-    _, datos, columnas = leer_formato(archivo, hoja)
+def filas_publicables(archivo, hoja=None, *, depurar=True, validar_sin_nds_factura=False):
+    _, datos, columnas = leer_formato(archivo, hoja, validar_sin_nds_factura=validar_sin_nds_factura)
     limpio = netcar.depurar(datos, columnas).limpio if depurar else datos
     if limpio.empty:
         return []
