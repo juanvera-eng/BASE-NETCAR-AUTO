@@ -52,7 +52,7 @@ def leer_tablas(contenido):
     return tablas
 
 
-def leer_formato(archivo, hoja=None, *, validar_sin_nds_factura=False):
+def leer_formato(archivo, hoja=None, *, permitir_nds_faltante=False):
     contenido = Path(archivo).read_bytes()
     try:
         tablas = leer_tablas(contenido)
@@ -81,12 +81,12 @@ def leer_formato(archivo, hoja=None, *, validar_sin_nds_factura=False):
             if sum((encontradas & requeridas).values()) > sum((mejor & requeridas).values()):
                 mejor = encontradas
             sin_nds = encontradas == requeridas - Counter({nds_factura: 1})
-            if encontradas != requeridas and not (validar_sin_nds_factura and sin_nds):
+            if encontradas != requeridas and not (permitir_nds_faltante and sin_nds):
                 continue
             if sin_nds:
                 conocidos = set(encabezados).difference(requeridas)
                 opciones = sorted(k for k in conocidos if re.fullmatch(r"nds[a-z]{0,24}|factura[a-z]{0,24}nds", k))
-                print("Validación parcial: 119/120 encabezados. Falta NDS FACTURA.", flush=True)
+                print("NDS FACTURA no está en el reporte. Se conservará su valor previo si existe.", flush=True)
                 if opciones:
                     print("Posibles etiquetas NDS: " + ", ".join(opciones[:5]) + ".", flush=True)
             orden = [posiciones[clave].popleft() for clave in esperadas if posiciones[clave]]
@@ -143,8 +143,8 @@ def convertir(valor, columna):
     return str(valor)
 
 
-def filas_publicables(archivo, hoja=None, *, depurar=True, validar_sin_nds_factura=False):
-    _, datos, columnas = leer_formato(archivo, hoja, validar_sin_nds_factura=validar_sin_nds_factura)
+def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante=False):
+    _, datos, columnas = leer_formato(archivo, hoja, permitir_nds_faltante=permitir_nds_faltante)
     limpio = netcar.depurar(datos, columnas).limpio if depurar else datos
     if limpio.empty:
         return []

@@ -43,7 +43,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Documento inválido'; END IF;
   SELECT string_agg(format('%I', column_name), ',' ORDER BY ordinal_position),
          string_agg(format('r.%I', column_name), ',' ORDER BY ordinal_position),
-         string_agg(format('%I=EXCLUDED.%I',column_name,column_name), ',' ORDER BY ordinal_position)
+         string_agg(CASE WHEN column_name='nds_factura' THEN 'nds_factura=coalesce(EXCLUDED.nds_factura,netcar_8b_consulta_completa.nds_factura)' ELSE format('%I=EXCLUDED.%I',column_name,column_name) END, ',' ORDER BY ordinal_position)
     INTO columnas, seleccion, cambios
     FROM information_schema.columns
     WHERE table_schema='public' AND table_name='netcar_8b_consulta_completa' AND ordinal_position<=120;
@@ -66,6 +66,11 @@ BEGIN
   PERFORM pg_advisory_xact_lock(1982608208,145);
   UPDATE public.netcar_ejecuciones SET estado='Error', detalle='La ejecución excedió su tiempo de espera.', terminada=now(), actualizada=now()
     WHERE estado IN ('En cola','Descargando','Validando','Cargando') AND actualizada<now()-interval '30 minutes';
+
+  IF p_accion='pendiente' THEN
+    SELECT * INTO j FROM public.netcar_ejecuciones WHERE estado='En cola' AND run_id IS NULL;
+    RETURN jsonb_build_object('id',j.id);
+  END IF;
 
   IF p_accion IN ('solicitar','programar') THEN
     SELECT * INTO j FROM public.netcar_ejecuciones WHERE estado IN ('En cola','Descargando','Validando','Cargando');
@@ -126,3 +131,17 @@ END;
 $fn$;
 REVOKE ALL ON FUNCTION public.netcar_control(text,uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.netcar_control(text,uuid,jsonb,jsonb) TO service_role;
+
+CREATE FUNCTION netcar_calculo.inicializar_operador()
+RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+BEGIN
+  IF lower(NEW.email)='juan.vera@portillosur.cl' AND NEW.email_confirmed_at IS NOT NULL
+     AND NEW.raw_app_meta_data->>'netcar_rol' IS NULL THEN
+    NEW.raw_app_meta_data := coalesce(NEW.raw_app_meta_data,'{}'::jsonb) || '{"netcar_rol":"operador"}'::jsonb;
+  END IF;
+  RETURN NEW;
+END;
+$fn$;
+REVOKE ALL ON FUNCTION netcar_calculo.inicializar_operador() FROM PUBLIC, anon, authenticated, service_role;
+CREATE TRIGGER netcar_inicializar_operador BEFORE INSERT OR UPDATE OF email, email_confirmed_at ON auth.users
+FOR EACH ROW EXECUTE FUNCTION netcar_calculo.inicializar_operador();

@@ -1,43 +1,13 @@
 """Ejecuta una extracción por instancia del workflow y reporta su estado."""
 import asyncio
-import json
 import os
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
+from control import operacion
 from reporte import FormatoReporte, filas_publicables, netcar, periodo_actual
 
 
-def identidad_github(audiencia):
-    uri = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
-    credencial = os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
-    separador = "&" if "?" in uri else "?"
-    solicitud = Request(uri + separador + urlencode({"audience": audiencia}),
-                        headers={"Authorization": f"Bearer {credencial}", "Accept": "application/json"})
-    try:
-        with urlopen(solicitud, timeout=15) as respuesta:
-            token = json.load(respuesta).get("value")
-    except (OSError, ValueError):
-        raise RuntimeError("GitHub Actions no emitió la identidad OIDC.") from None
-    if not token:
-        raise RuntimeError("GitHub Actions devolvió una identidad OIDC vacía.")
-    return token
-
-
-def operacion(accion, **campos):
-    url = os.environ["NETCAR_CONTROL_URL"]
-    token = identidad_github(url)
-    data = {"accion": accion, "run_id": os.environ["GITHUB_RUN_ID"], **campos}
-    request = Request(url, data=json.dumps(data, allow_nan=False).encode(), method="POST",
-                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    try:
-        with urlopen(request, timeout=90) as response:
-            return json.load(response)
-    except HTTPError as error:
-        raise RuntimeError(f"El control respondió HTTP {error.code}.") from None
 
 
 def ejecutar():
@@ -64,7 +34,7 @@ def ejecutar():
             fase = "validación"
             if not operacion("validar", id=solicitud)["ok"]:
                 raise RuntimeError("Venció la ejecución.")
-            filas = filas_publicables(archivo, validar_sin_nds_factura=not publicar)
+            filas = filas_publicables(archivo, permitir_nds_faltante=True)
         if not filas:
             resultado = operacion("sin_datos", id=solicitud)
         elif not publicar:

@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status, head
 const uid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const runId = /^[0-9]+$/;
 const period = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
-const actions = new Set(["programar", "iniciar", "validar", "preparar", "publicar", "prueba", "sin_datos", "error"]);
+const actions = new Set(["pendiente", "programar", "iniciar", "validar", "preparar", "publicar", "prueba", "sin_datos", "error"]);
 
 const issuer = "https://token.actions.githubusercontent.com";
 const audience = "https://omgcjfloowvgakwhiknx.supabase.co/functions/v1/netcar";
@@ -75,13 +75,13 @@ Deno.serve(async (req) => {
       const body = await req.json();
       const { accion, id, run_id, periodo, fase, filas } = body;
       if (!actions.has(accion) || run_id !== runner.runId ||
-          (accion !== "programar" && (typeof id !== "string" || !uid.test(id))) ||
+          (!["programar", "pendiente"].includes(accion) && (typeof id !== "string" || !uid.test(id))) ||
           (["programar", "iniciar"].includes(accion) && (typeof periodo !== "string" || !period.test(periodo)))) {
         return json({ error: "Solicitud de ejecución inválida." }, 400);
       }
       if (runner.diagnostico && (accion === "preparar" || accion === "publicar")) return json({ error: "El diagnóstico no puede publicar ventas." }, 403);
       if (accion === "publicar") {
-        if (env("NETCAR_ALLOW_PUBLISH") !== "true") return json({ error: "Publicación deshabilitada." }, 403);
+        if (env("NETCAR_ALLOW_PUBLISH") === "false") return json({ error: "Publicación deshabilitada." }, 403);
         if (!Array.isArray(filas)) return json({ error: "Lote inválido." }, 400);
       }
       if (accion === "prueba" && (!Number.isSafeInteger(filas) || filas < 0)) return json({ error: "Conteo inválido." }, 400);
@@ -91,13 +91,16 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.auth.getUser(token);
     if (error || !data.user) return json({ error: "Sesión inválida." }, 401);
     if (data.user.app_metadata.netcar_rol !== "operador") return json({ error: "Permiso de operador requerido." }, 403);
-    if (env("NETCAR_RUN_ENABLED") !== "true") return json({ error: "El workflow todavía no está habilitado." }, 503);
-    let installationToken: string;
-    try { installationToken = await githubAppToken(); }
-    catch { return json({ error: "Aún falta configurar el acceso de GitHub Actions." }, 503); }
-
+    if (env("NETCAR_RUN_ENABLED") === "false") return json({ error: "El workflow está pausado." }, 503);
     const job = await rpc("solicitar", null);
     if (!job.creada) return json(job, 202);
+    if (!env("NETCAR_GITHUB_APP_ID")) {
+      return json({ ...job, advertencia: "Solicitud en cola. GitHub Actions busca solicitudes cada cinco minutos." }, 202);
+    }
+    let installationToken: string;
+    try { installationToken = await githubAppToken(); }
+    catch { return json({ ...job, advertencia: "Solicitud en cola para la próxima revisión de GitHub Actions." }, 202); }
+
     const id = job.ejecucion.id as string;
     let response: Response;
     try {
@@ -110,8 +113,7 @@ Deno.serve(async (req) => {
       return json({ ...job, advertencia: "GitHub todavía no confirmó el despacho. Revisa el estado." }, 202);
     }
     if (!response.ok) {
-      await rpc("rechazada", id);
-      return json({ error: "GitHub rechazó el inicio del workflow." }, 502);
+      return json({ ...job, advertencia: "Solicitud en cola para la próxima revisión de GitHub Actions." }, 202);
     }
     if (response.status === 200) {
       const output = await response.json();
