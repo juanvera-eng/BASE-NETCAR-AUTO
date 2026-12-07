@@ -1,0 +1,51 @@
+.github/workflows/publicar-pages.yml:50: new blank line at EOF.
+name: Publicar panel NetCar en Cloudflare Pages
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netcar-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: https://omgcjfloowvgakwhiknx.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_5rmIjvmu2XlHZZ3lyB9bSw_yyIfcFVH
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build && npm run typecheck
+        working-directory: frontend
+      - name: Desplegar en la cuenta Portillo Sur
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "5f0f8aaf27b4738723dd0b6f26bec1b3"
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN"; exit 1; }
+          ruta="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/base-netcar-auto"
+          respuesta="$(mktemp)"
+          codigo="$(curl -sS --max-time 30 -o "$respuesta" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$ruta")"
+          if [[ "$codigo" == 404 ]] && jq -e '.success == false' "$respuesta" >/dev/null; then
+            npx --yes wrangler@4.171.0 pages project create base-netcar-auto --production-branch main --force
+          elif [[ "$codigo" != 200 ]] || ! jq -e '.success and .result.name == "base-netcar-auto"' "$respuesta" >/dev/null; then
+            echo "::error::Cloudflare no permitió consultar el proyecto (HTTP $codigo). Revisa Pages Edit en la cuenta Portillo Sur."
+            exit 1
+          fi
+          npx --yes wrangler@4.171.0 pages deploy frontend/out --project-name=base-netcar-auto --branch=main
+
