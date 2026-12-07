@@ -1,7 +1,9 @@
-.github/workflows/publicar-pages.yml:50: new blank line at EOF.
 name: Publicar panel NetCar en Cloudflare Pages
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/publicar-pages.yml"]
 
 permissions:
   contents: read
@@ -48,4 +50,3 @@ jobs:
             exit 1
           fi
           npx --yes wrangler@4.171.0 pages deploy frontend/out --project-name=base-netcar-auto --branch=main
-
