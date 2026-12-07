@@ -1,0 +1,72 @@
+"""Ejecuta una extracción por instancia del workflow y reporta su estado."""
+import asyncio
+import json
+import os
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from reporte import filas_publicables, netcar, periodo_actual
+
+
+def operacion(accion, **campos):
+    url = os.environ["NETCAR_CONTROL_URL"]
+    token = os.environ["NETCAR_RUNNER_TOKEN"]
+    data = {"accion": accion, "run_id": os.environ["GITHUB_RUN_ID"], **campos}
+    request = Request(url, data=json.dumps(data, allow_nan=False).encode(), method="POST",
+                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=90) as response:
+            return json.load(response)
+    except HTTPError as error:
+        raise RuntimeError(f"El control respondió HTTP {error.code}.") from None
+
+
+def ejecutar():
+    intervalo = periodo_actual()
+    periodo = intervalo[0][:7]
+    solicitud = os.getenv("SOLICITUD_ID", "").strip()
+    if solicitud:
+        if not operacion("iniciar", id=solicitud, periodo=periodo)["ok"]:
+            raise RuntimeError("La solicitud ya expiró, fue tomada o no existe.")
+    else:
+        control = operacion("programar", periodo=periodo)
+        if not control["creada"]:
+            print("Ya existe una ejecución activa. Se omitió esta extracción.")
+            return
+        solicitud = control["ejecucion"]["id"]
+
+    fase = "descarga"
+    try:
+        with TemporaryDirectory(prefix="netcar-8b-") as directorio:
+            archivo = asyncio.run(asyncio.wait_for(netcar.descargar_8b(Path(directorio), intervalo), timeout=720))
+            fase = "validación"
+            if not operacion("validar", id=solicitud)["ok"]:
+                raise RuntimeError("Venció la ejecución.")
+            filas = filas_publicables(archivo)
+        if not filas:
+            resultado = operacion("sin_datos", id=solicitud)
+        elif os.getenv("NETCAR_PUBLISH_ENABLED") != "true":
+            resultado = operacion("prueba", id=solicitud, filas=len(filas))
+        else:
+            fase = "publicación"
+            if not operacion("preparar", id=solicitud)["ok"]:
+                raise RuntimeError("Venció la ejecución.")
+            resultado = operacion("publicar", id=solicitud, filas=filas)
+        if not resultado["ok"]:
+            raise RuntimeError("La ejecución dejó de estar activa.")
+        print(f"Período {periodo}. Filas validadas: {len(filas)}.")
+    except Exception:
+        try:
+            operacion("error", id=solicitud, fase=fase)
+        except Exception:
+            pass
+        raise SystemExit(f"Falló la fase de {fase}. Revisa el estado en el panel.") from None
+
+
+if __name__ == "__main__":
+    try:
+        ejecutar()
+    except (KeyError, RuntimeError, OSError) as error:
+        raise SystemExit(str(error)) from None
