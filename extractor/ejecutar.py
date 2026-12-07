@@ -15,6 +15,8 @@ def ejecutar():
     intervalo = periodo_actual()
     periodo = intervalo[0][:7]
     solicitud = os.getenv("SOLICITUD_ID", "").strip()
+    if not solicitud and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        solicitud = operacion("pendiente").get("id") or ""
     if solicitud:
         if not operacion("iniciar", id=solicitud, periodo=periodo)["ok"]:
             raise RuntimeError("La solicitud ya expiró, fue tomada o no existe.")
