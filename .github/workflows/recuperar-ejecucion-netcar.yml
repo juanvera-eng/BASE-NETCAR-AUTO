@@ -1,0 +1,42 @@
+name: Recuperar ejecución NetCar en espera
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/recuperar-ejecucion-netcar.yml"]
+permissions: {}
+jobs:
+  recuperar:
+    if: github.event.head_commit.message == 'Recuperar la solicitud NetCar en cola'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: juanvera-eng/BASE-NETCAR-AUTO
+      RUN_ID: "47900094477"
+    steps:
+      - name: Reintentar la misma ejecución si sigue sin iniciarse
+        shell: bash
+        run: |
+          set -euo pipefail
+          estado="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .status)"
+          if [[ "$estado" != queued ]]; then
+            echo "La ejecución ya salió de la cola: $estado"
+            exit 0
+          fi
+          if [[ "$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" --jq .total_count)" != 0 ]]; then
+            echo "La ejecución ya tiene trabajo asignado."
+            exit 0
+          fi
+          gh run cancel "$RUN_ID"
+          for intento in {1..9}; do
+            resultado="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .conclusion)"
+            if [[ "$resultado" == cancelled ]]; then
+              gh run rerun "$RUN_ID"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::GitHub no confirmó la cancelación; no se solicitó un segundo intento."
+          exit 1
