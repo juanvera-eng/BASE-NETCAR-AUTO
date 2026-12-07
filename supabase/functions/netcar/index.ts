@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.106.2";
-import { importPKCS8, SignJWT } from "npm:jose@6.1.3";
+import { createRemoteJWKSet, decodeJwt, importPKCS8, jwtVerify, SignJWT } from "npm:jose@6.1.3";
 
 const github = "https://api.github.com";
 const repo = "juanvera-eng/BASE-NETCAR-AUTO";
@@ -16,11 +16,25 @@ const runId = /^[0-9]+$/;
 const period = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
 const actions = new Set(["programar", "iniciar", "validar", "preparar", "publicar", "prueba", "sin_datos", "error"]);
 
-function sameSecret(a: string, b: string) {
-  if (b.length < 32 || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < b.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+const issuer = "https://token.actions.githubusercontent.com";
+const audience = "https://omgcjfloowvgakwhiknx.supabase.co/functions/v1/netcar";
+const keys = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks`));
+
+function fromGithub(token: string) {
+  try { return decodeJwt(token).iss === issuer; }
+  catch { return false; }
+}
+
+async function identifyRunner(token: string) {
+  const { payload: p } = await jwtVerify(token, keys, {
+    issuer, audience, algorithms: ["RS256"], requiredClaims: ["exp", "iat", "run_id"],
+  });
+  if (p.repository_id !== "1486325251" || p.repository_owner_id !== "349854161" ||
+      p.ref !== "refs/heads/main" ||
+      p.workflow_ref !== `${repo}/.github/workflows/netcar-8b.yml@refs/heads/main` ||
+      (p.event_name !== "schedule" && p.event_name !== "workflow_dispatch") ||
+      typeof p.run_id !== "string" || !runId.test(p.run_id)) return null;
+  return { runId: p.run_id, origen: p.event_name === "schedule" ? "Programada" : "Manual" };
 }
 
 async function githubAppToken() {
@@ -55,10 +69,12 @@ Deno.serve(async (req) => {
   };
 
   try {
-    if (sameSecret(token, env("NETCAR_RUNNER_TOKEN"))) {
+    if (fromGithub(token)) {
+      const runner = await identifyRunner(token).catch(() => null);
+      if (!runner) return json({ error: "Identidad de workflow no autorizada." }, 401);
       const body = await req.json();
       const { accion, id, run_id, periodo, fase, filas } = body;
-      if (!actions.has(accion) || typeof run_id !== "string" || !runId.test(run_id) ||
+      if (!actions.has(accion) || run_id !== runner.runId ||
           (accion !== "programar" && (typeof id !== "string" || !uid.test(id))) ||
           (["programar", "iniciar"].includes(accion) && (typeof periodo !== "string" || !period.test(periodo)))) {
         return json({ error: "Solicitud de ejecución inválida." }, 400);
@@ -68,7 +84,7 @@ Deno.serve(async (req) => {
         if (!Array.isArray(filas)) return json({ error: "Lote inválido." }, 400);
       }
       if (accion === "prueba" && (!Number.isSafeInteger(filas) || filas < 0)) return json({ error: "Conteo inválido." }, 400);
-      return json(await rpc(accion, id ?? null, { run_id, periodo, fase, filas: accion === "prueba" ? filas : null }, accion === "publicar" ? filas : null));
+      return json(await rpc(accion, id ?? null, { run_id, periodo, fase, origen: runner.origen, filas: accion === "prueba" ? filas : null }, accion === "publicar" ? filas : null));
     }
 
     const { data, error } = await admin.auth.getUser(token);

@@ -71,7 +71,7 @@ BEGIN
     SELECT * INTO j FROM public.netcar_ejecuciones WHERE estado IN ('En cola','Descargando','Validando','Cargando');
     IF FOUND THEN RETURN jsonb_build_object('creada',false,'ejecucion',to_jsonb(j)); END IF;
     INSERT INTO public.netcar_ejecuciones(origen,estado,run_id,periodo)
-      VALUES (CASE p_accion WHEN 'solicitar' THEN 'Manual' ELSE 'Programada' END,
+      VALUES (CASE WHEN p_accion='solicitar' OR p_info->>'origen'='Manual' THEN 'Manual' ELSE 'Programada' END,
               CASE p_accion WHEN 'solicitar' THEN 'En cola' ELSE 'Descargando' END,
               p_info->>'run_id',p_info->>'periodo') RETURNING * INTO j;
     RETURN jsonb_build_object('creada',true,'ejecucion',to_jsonb(j));
