@@ -94,11 +94,12 @@ Deno.serve(async (req) => {
     if (env("NETCAR_RUN_ENABLED") === "false") return json({ error: "El workflow está pausado." }, 503);
     const job = await rpc("solicitar", null);
     if (!job.creada) return json(job, 202);
-    if (!env("NETCAR_GITHUB_APP_ID")) {
+    const directToken = env("NETCAR_GITHUB_ACTIONS_TOKEN").trim();
+    if (!directToken && !env("NETCAR_GITHUB_APP_ID")) {
       return json({ ...job, advertencia: "Solicitud en cola. GitHub Actions busca solicitudes cada cinco minutos." }, 202);
     }
-    let installationToken: string;
-    try { installationToken = await githubAppToken(); }
+    let dispatchToken: string;
+    try { dispatchToken = directToken || await githubAppToken(); }
     catch { return json({ ...job, advertencia: "Solicitud en cola para la próxima revisión de GitHub Actions." }, 202); }
 
     const id = job.ejecucion.id as string;
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
     try {
       response = await fetch(`${github}/repos/${repo}/actions/workflows/netcar-8b.yml/dispatches`, {
         method: "POST", signal: AbortSignal.timeout(8000),
-        headers: { Authorization: `Bearer ${installationToken}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2026-03-10" },
+        headers: { Authorization: `Bearer ${dispatchToken}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2026-03-10" },
         body: JSON.stringify({ ref: "main", inputs: { solicitud_id: id } }),
       });
     } catch {
