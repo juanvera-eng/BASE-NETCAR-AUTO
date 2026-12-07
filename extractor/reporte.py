@@ -27,15 +27,41 @@ def periodo_actual():
     return hoy.replace(day=1).isoformat(), hoy.replace(day=monthrange(hoy.year, hoy.month)[1]).isoformat()
 
 
+class FormatoReporte(netcar.ControlNoVerificable):
+    """Contiene exclusivamente metadatos del informe aptos para un log público."""
+
+
+def leer_tablas(contenido):
+    cabecera = contenido.removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+    if contenido.startswith((b"\xff\xfe", b"\xfe\xff")):
+        html = io.StringIO(contenido.decode("utf-16"))
+        es_html = "<table" in html.getvalue().lower()
+    else:
+        html = io.BytesIO(contenido)
+        es_html = cabecera.startswith((b"<html", b"<!doctype", b"<table")) or (
+            cabecera.startswith(b"<") and b"<table" in cabecera
+        )
+    if not es_html:
+        return pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None, dtype=object)
+    tablas = {}
+    for i, frame in enumerate(pd.read_html(html, header=None)):
+        if not isinstance(frame.columns, pd.RangeIndex):
+            encabezados = [re.sub(r"\.\d+$", "", str(c)) for c in frame.columns]
+            frame = pd.concat([pd.DataFrame([encabezados]), pd.DataFrame(frame.to_numpy())], ignore_index=True)
+        tablas[str(i)] = frame
+    return tablas
+
+
 def leer_formato(archivo, hoja=None):
     contenido = Path(archivo).read_bytes()
-    if contenido.lstrip().lower().startswith((b"<html", b"<!doctype", b"<table")):
-        tablas = {str(i): t for i, t in enumerate(pd.read_html(io.BytesIO(contenido), header=None))}
-    else:
-        tablas = pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None, dtype=object)
+    try:
+        tablas = leer_tablas(contenido)
+    except (ValueError, ImportError, OSError) as error:
+        raise FormatoReporte(f"No se pudo abrir el Excel exportado ({type(error).__name__}).") from None
     esperadas = [netcar.clave(col["heading"]) for col in COLUMNAS]
     requeridas = Counter(esperadas)
     candidatas = []
+    mejor = Counter()
     for nombre, valores in tablas.items():
         if hoja is not None and nombre != hoja:
             continue
@@ -50,7 +76,10 @@ def leer_formato(archivo, hoja=None):
                     continue
                 if clave in requeridas:
                     posiciones[clave].append(j)
-            if Counter({k: len(v) for k, v in posiciones.items()}) != requeridas:
+            encontradas = Counter({k: len(v) for k, v in posiciones.items()})
+            if sum((encontradas & requeridas).values()) > sum((mejor & requeridas).values()):
+                mejor = encontradas
+            if encontradas != requeridas:
                 continue
             orden = [posiciones[clave].popleft() for clave in esperadas]
             columnas, usados = [], Counter()
@@ -67,7 +96,18 @@ def leer_formato(archivo, hoja=None):
         if len(original) == 1:
             return original[0]
     if len(candidatas) != 1:
-        raise netcar.ControlNoVerificable("El Excel no identifica de forma inequívoca los 120 encabezados requeridos.")
+        if len(candidatas) > 1:
+            raise FormatoReporte(f"El Excel tiene {len(candidatas)} hojas o tablas compatibles y no se pudo elegir una.")
+        reconocidos = sum((mejor & requeridas).values())
+        faltantes = requeridas - mejor
+        repetidos = mejor - requeridas
+        etiquetas = {netcar.clave(c["heading"]): c["heading"] for c in COLUMNAS}
+        partes = [f"Encabezados requeridos reconocidos: {reconocidos}/{len(esperadas)}."]
+        if faltantes:
+            partes.append("Faltantes: " + ", ".join(etiquetas[k] for k in list(faltantes)[:12]) + ".")
+        if repetidos:
+            partes.append("Ambiguos: " + ", ".join(etiquetas[k] for k in list(repetidos)[:12]) + ".")
+        raise FormatoReporte(" ".join(partes))
     return candidatas[0]
 
 

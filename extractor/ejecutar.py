@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from reporte import filas_publicables, netcar, periodo_actual
+from reporte import FormatoReporte, filas_publicables, netcar, periodo_actual
 
 
 def identidad_github(audiencia):
@@ -59,6 +59,7 @@ def ejecutar():
     try:
         with TemporaryDirectory(prefix="netcar-8b-") as directorio:
             archivo = asyncio.run(asyncio.wait_for(netcar.descargar_8b(Path(directorio), intervalo), timeout=720))
+            print(f"Descarga completada: {archivo.suffix}, {archivo.stat().st_size} bytes.", flush=True)
             fase = "validación"
             if not operacion("validar", id=solicitud)["ok"]:
                 raise RuntimeError("Venció la ejecución.")
@@ -75,7 +76,19 @@ def ejecutar():
         if not resultado["ok"]:
             raise RuntimeError("La ejecución dejó de estar activa.")
         print(f"Período {periodo}. Filas validadas: {len(filas)}.")
-    except Exception:
+    except Exception as error:
+        if isinstance(error, FormatoReporte):
+            print(str(error), flush=True)
+        elif isinstance(error, netcar.ControlNoVerificable):
+            mensaje = str(error).lower()
+            if "folio" in mensaje or "referencia" in mensaje:
+                print("Control de documentos: folio, duplicado o referencia NC inválida.", flush=True)
+            elif "importe inválido" in mensaje:
+                print("Control de montos: la exportación contiene un importe que no se pudo interpretar.", flush=True)
+            else:
+                print("Control de negocios o documentos no verificable.", flush=True)
+        else:
+            print(f"Tipo de error: {type(error).__name__}.", flush=True)
         try:
             operacion("error", id=solicitud, fase=fase)
         except Exception:

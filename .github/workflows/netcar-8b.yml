@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: "17 * * * *"
       timezone: "America/Santiago"
+  push:
+    branches: [main]
+    paths: ["extractor/reporte.py", ".github/workflows/netcar-8b.yml"]
   workflow_dispatch:
     inputs:
       solicitud_id:
@@ -14,7 +17,7 @@ permissions:
   id-token: write
 jobs:
   extraer:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.NETCAR_RUN_ENABLED == 'true')
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.NETCAR_RUN_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,6 +35,6 @@ jobs:
           NETCAR_CLAVE: ${{ secrets.NETCAR_CLAVE }}
           NETCAR_8B_URL: ${{ vars.NETCAR_8B_URL }}
           NETCAR_CONTROL_URL: https://omgcjfloowvgakwhiknx.supabase.co/functions/v1/netcar
-          NETCAR_PUBLISH_ENABLED: ${{ vars.NETCAR_PUBLISH_ENABLED }}
+          NETCAR_PUBLISH_ENABLED: ${{ github.event_name != 'push' && vars.NETCAR_PUBLISH_ENABLED == 'true' && 'true' || 'false' }}
           SOLICITUD_ID: ${{ inputs.solicitud_id }}
         run: python extractor/ejecutar.py

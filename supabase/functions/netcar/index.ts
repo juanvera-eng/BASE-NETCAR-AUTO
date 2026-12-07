@@ -32,9 +32,9 @@ async function identifyRunner(token: string) {
   if (p.repository_id !== "1486325251" || p.repository_owner_id !== "349854161" ||
       p.ref !== "refs/heads/main" ||
       p.workflow_ref !== `${repo}/.github/workflows/netcar-8b.yml@refs/heads/main` ||
-      (p.event_name !== "schedule" && p.event_name !== "workflow_dispatch") ||
+      (p.event_name !== "schedule" && p.event_name !== "workflow_dispatch" && p.event_name !== "push") ||
       typeof p.run_id !== "string" || !runId.test(p.run_id)) return null;
-  return { runId: p.run_id, origen: p.event_name === "schedule" ? "Programada" : "Manual" };
+  return { runId: p.run_id, origen: p.event_name === "workflow_dispatch" ? "Manual" : "Programada", diagnostico: p.event_name === "push" };
 }
 
 async function githubAppToken() {
@@ -79,6 +79,7 @@ Deno.serve(async (req) => {
           (["programar", "iniciar"].includes(accion) && (typeof periodo !== "string" || !period.test(periodo)))) {
         return json({ error: "Solicitud de ejecución inválida." }, 400);
       }
+      if (runner.diagnostico && (accion === "preparar" || accion === "publicar")) return json({ error: "El diagnóstico no puede publicar ventas." }, 403);
       if (accion === "publicar") {
         if (env("NETCAR_ALLOW_PUBLISH") !== "true") return json({ error: "Publicación deshabilitada." }, 403);
         if (!Array.isArray(filas)) return json({ error: "Lote inválido." }, 400);
