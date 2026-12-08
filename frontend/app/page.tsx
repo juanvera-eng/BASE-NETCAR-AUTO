@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient, type Session } from "@supabase/supabase-js";
-import { ArrowDownToLine, CalendarClock, CircleCheck, Database, History, LogOut, RefreshCw, Workflow } from "lucide-react";
+import { ArrowDownToLine, CalendarClock, CircleCheck, Database, History, LoaderCircle, LogOut, RefreshCw, Workflow } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -129,7 +129,7 @@ export default function Panel() {
     </div></header>
     <main>
       <section className="heading"><div><h1>Actualizar ventas</h1><p>NetCar 8B · Fecha de negocio autorizado · Cierre mes</p></div>
-        {canRead && role === "operador" && <button className="primary" disabled={updating} aria-busy={updating} onClick={() => void update()}><RefreshCw size={17} aria-hidden="true" className={updating ? "spinner" : undefined}/> {updating ? "Actualizando…" : "Actualizar"}</button>}
+        {canRead && role === "operador" && <button className="primary" disabled={updating} aria-busy={updating} onClick={() => void update()}><span className="refresh-wheel" aria-hidden="true">{updating ? <LoaderCircle size={17}/> : <RefreshCw size={17}/>}</span> {updating ? "Actualizando…" : "Actualizar"}</button>}
       </section>
       {message && <p className="notice" role="status">{message}</p>}
       {!db ? <div className="panel">Falta configurar la conexión pública del panel a Supabase.</div>

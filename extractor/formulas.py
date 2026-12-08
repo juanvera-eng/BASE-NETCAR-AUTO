@@ -3,20 +3,6 @@ from decimal import Decimal, ROUND_HALF_UP
 
 CERO = Decimal(0)
 IVA = Decimal("1.19")
-BONOS_RECUPERABLES = (
-    "bono_marca_con_iva", "bono_credito_financiera_con_iva",
-    "bono_especial_marca", "bono_especial_marca_con_iva",
-    "bono_flota_recuperable", "bono_credito_importador_c_c", "bono_credito_importador_c_i",
-)
-BONOS_DEALER = (
-    "aporte_dealer_bono_marca", "descuento_bono_dealer",
-    "aporte_dealer_bono_financiera", "aporte_dealer_bono_flota",
-)
-ANEXOS = (
-    "grabado_de_patente", "mantenciones_prepagadas", "traslado", "revision_precompra",
-    "accesorios", "disponible", "plan_de_fidelizacion", "garantia_plus",
-    "mantencion_10k", "disponible_cr", "intereses",
-)
 LEGALES = (
     "gestion_de_tramite", "impuesto_de_transferencia", "seguro_obligatorio_soap",
     "permiso_circulacion", "registro_civil", "inscripcion", "impuesto_verde",
@@ -60,16 +46,28 @@ def comision_neta(fila):
 
 def calcular_fila(fila):
     divisor_vehiculo = 1 if fila["tipo_dte"] == "FE EXE" else IVA
-    recuperables = sumar(fila, BONOS_RECUPERABLES) / divisor_vehiculo
-    descuentos = sumar(fila, BONOS_DEALER) / divisor_vehiculo
-    precio_neto = monto(fila, "precio_lista_c_iva") / divisor_vehiculo - recuperables - descuentos
-    incentivo = monto(fila, "incentivo_marca_s_iva")
-    ingreso = precio_neto + recuperables + incentivo
+    precio_neto = monto(fila, "precio_venta_c_iva") / divisor_vehiculo  # BH
+    recuperables = monto(fila, "bonif_recup_c_iva") / divisor_vehiculo  # BG
+    incentivo = monto(fila, "incentivo_marca_s_iva")  # DG
+    if fila["tipo_dte"] == "NC":
+        incentivo = -abs(incentivo)
+    base_vehiculo = precio_neto + recuperables
+    ingreso = base_vehiculo + incentivo
+    costo_cv = monto(fila, "costo_neto")  # CV
     costo = costo_neto_corregido(fila)
     provision_neta = provision(fila)
-    otros = sumar(fila, ANEXOS) / IVA
-    gastos = monto(fila, "gasto_con_iva") / IVA
-    anexos = otros - gastos
+    for campo in ("valor_base_para_calculo_s_iva", "total_costos_s_iva"):
+        if fila.get(campo) is None:
+            raise ValueError(f"El reporte no informa {campo}.")
+    base_netcar = monto(fila, "valor_base_para_calculo_s_iva")  # DA
+    costo_total = monto(fila, "total_costos_s_iva")  # CY
+    otros = base_netcar - base_vehiculo
+    gastos = costo_total - costo_cv
+    margen_vehiculo = base_netcar - costo_total
+    # DC conserva el redondeo del documento de NetCar. DI queda para auditoría.
+    if fila.get("margen_venta_veh_s_iva") is not None:
+        margen_vehiculo = monto(fila, "margen_venta_veh_s_iva")  # DC
+    anexos = margen_vehiculo - (base_vehiculo - costo_cv)
     comision = comision_neta(fila)
     mg1 = ingreso - costo
     mg2 = mg1 + anexos + tramites_postventa(fila) + provision_neta
