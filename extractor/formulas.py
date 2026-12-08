@@ -36,7 +36,8 @@ def pesos(valor):
 
 
 def costo_neto_corregido(fila):
-    return CERO
+    # CV ya viene como costo neto en la exportación de NetCar.
+    return monto(fila, "costo_neto")
 
 
 def provision(fila):
