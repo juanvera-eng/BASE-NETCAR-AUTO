@@ -6,7 +6,7 @@ on:
     - cron: "3-58/5 * * * *"
   push:
     branches: [main]
-    paths: ["extractor/reporte.py", ".github/workflows/netcar-8b.yml"]
+    paths: ["extractor/reporte.py", "extractor/formulas.py", "extractor/ejecutar.py", ".github/workflows/netcar-8b.yml"]
   workflow_dispatch:
     inputs:
       solicitud_id:

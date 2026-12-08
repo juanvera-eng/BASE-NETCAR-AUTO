@@ -73,19 +73,24 @@ Deno.serve(async (req) => {
       const runner = await identifyRunner(token).catch(() => null);
       if (!runner) return json({ error: "Identidad de workflow no autorizada." }, 401);
       const body = await req.json();
-      const { accion, id, run_id, periodo, fase, filas } = body;
+      const { accion, id, run_id, periodo, fase, filas, negocios } = body;
       if (!actions.has(accion) || run_id !== runner.runId ||
           (!["programar", "pendiente"].includes(accion) && (typeof id !== "string" || !uid.test(id))) ||
           (["programar", "iniciar"].includes(accion) && (typeof periodo !== "string" || !period.test(periodo)))) {
         return json({ error: "Solicitud de ejecución inválida." }, 400);
       }
       if (runner.diagnostico && (accion === "preparar" || accion === "publicar")) return json({ error: "El diagnóstico no puede publicar ventas." }, 403);
+      if (accion === "preparar" && negocios !== undefined &&
+          (!Array.isArray(negocios) || negocios.length > 15000 ||
+            negocios.some((numero) => typeof numero !== "string" || !/^\d+$/.test(numero)))) {
+        return json({ error: "Lista de negocios inválida." }, 400);
+      }
       if (accion === "publicar") {
         if (env("NETCAR_ALLOW_PUBLISH") === "false") return json({ error: "Publicación deshabilitada." }, 403);
         if (!Array.isArray(filas)) return json({ error: "Lote inválido." }, 400);
       }
       if (accion === "prueba" && (!Number.isSafeInteger(filas) || filas < 0)) return json({ error: "Conteo inválido." }, 400);
-      return json(await rpc(accion, id ?? null, { run_id, periodo, fase, origen: runner.origen, filas: accion === "prueba" ? filas : null }, accion === "publicar" ? filas : null));
+      return json(await rpc(accion, id ?? null, { run_id, periodo, fase, origen: runner.origen, negocios, filas: accion === "prueba" ? filas : null }, accion === "publicar" ? filas : null));
     }
 
     const { data, error } = await admin.auth.getUser(token);

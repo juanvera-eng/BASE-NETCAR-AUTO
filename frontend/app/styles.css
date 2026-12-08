@@ -1,13 +1,13 @@
-:root{color-scheme:light;--ink:#182a45;--muted:#465b77;--blue:#1856b6;--border:#d8e2f0;--bg:#f1f5fb;--white:#fff}
+:root{color-scheme:light;--ink:#202630;--muted:#545e6b;--blue:#176ba4;--border:#dbe2ea;--bg:#f6f8fa;--white:#fff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,system-ui,sans-serif;color:var(--ink)}
 button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:default;opacity:.55}
 button:focus-visible,input:focus-visible{outline:3px solid #5c99ff;outline-offset:3px}
-.top{background:#102643;color:#fff}.top-content{max-width:1220px;margin:auto;padding:17px 28px;display:flex;align-items:center;justify-content:space-between}
-.brand{display:flex;align-items:center;gap:12px}.brand strong,.brand small{display:block}.brand small{color:#bbd0ea;margin-top:2px}.brand-icon{background:#224673;padding:9px;border-radius:10px;display:grid;place-items:center}
-main{max-width:1220px;margin:auto;padding:50px 28px}.heading{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:28px}
-.label{color:var(--blue);font-size:.78rem;letter-spacing:.13em;font-weight:750;margin:0 0 8px}h1{font-size:clamp(2.2rem,5vw,3.4rem);letter-spacing:-.055em;margin:0 0 9px;line-height:1.06}
+.top{background:#fff;color:var(--ink);border-bottom:1px solid var(--border)}.top-content{max-width:1220px;margin:auto;padding:17px 28px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px}.brand strong,.brand small{display:block}.brand small{color:var(--muted);margin-top:2px}.brand-icon{background:var(--blue);color:#fff;padding:9px;border-radius:10px;display:grid;place-items:center}
+main{max-width:1220px;margin:auto;padding:50px 28px}.heading{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:24px;padding:26px 24px;border-radius:14px;background:#fff;border:1px solid var(--border);border-top:4px solid var(--blue)}
+h1{font-size:clamp(2.2rem,5vw,3.4rem);letter-spacing:-.055em;margin:0 0 9px;line-height:1.06}
 p{color:var(--muted);margin:0}.primary,.quiet{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:9px;padding:11px 16px;font-weight:650}
-.primary{color:white;background:var(--blue)}.primary:hover:not(:disabled){background:#104796}.quiet{background:transparent;color:#fff;border-color:#597391}
+.primary{color:white;background:var(--blue)}.primary:hover:not(:disabled){background:#104796}.quiet{background:transparent;color:var(--ink);border-color:var(--border)}
 .panel{background:var(--white);border:1px solid var(--border);border-radius:15px;padding:23px;box-shadow:0 2px 8px #15345e09}
 .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:18px}
 .metric-icon{display:inline-grid;background:#eaf2ff;color:var(--blue);place-items:center;border-radius:9px;width:39px;height:39px;margin-bottom:14px}
@@ -19,3 +19,12 @@ table{border-collapse:collapse;width:100%;text-align:left;font-size:.9rem;margin
 .notice{padding:12px 15px;border:1px solid var(--border);border-radius:9px;background:white;margin-bottom:16px}.login{max-width:440px}
 form label{display:grid;gap:6px;margin:15px 0;font-size:.92rem}input{border:1px solid #abbdd5;border-radius:8px;padding:10px;color:var(--ink)}
 @media(max-width:740px){main{padding:30px 16px}.top-content{padding:12px 16px}.metrics{grid-template-columns:1fr}.heading{align-items:flex-start;flex-direction:column}.panel{padding:17px}}
+
+.primary[aria-busy="true"]{opacity:1;background:#145785}
+.spinner{animation:girar .95s linear infinite;flex:none}
+@keyframes girar{to{transform:rotate(360deg)}}
+.progress{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;padding:12px 15px;background:#edf6fd;border:1px solid #c5deee;border-radius:9px;color:#13496e}
+.progress-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--blue);animation:pulso 1.4s ease-in-out infinite}
+.progress a{color:inherit;margin-left:auto;text-underline-offset:3px}
+@keyframes pulso{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.spinner,.progress-dot{animation:none}}

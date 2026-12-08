@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/publicar-pages.yml"]
+    paths: [".github/workflows/publicar-pages.yml", "frontend/**"]
 
 permissions:
   contents: read

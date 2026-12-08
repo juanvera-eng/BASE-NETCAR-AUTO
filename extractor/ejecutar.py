@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 
 from control import operacion
+from formulas import calcular_lote
 from reporte import FormatoReporte, filas_publicables, netcar, periodo_actual
 
 
@@ -40,11 +41,15 @@ def ejecutar():
         if not filas:
             resultado = operacion("sin_datos", id=solicitud)
         elif not publicar:
+            calcular_lote(filas)
             resultado = operacion("prueba", id=solicitud, filas=len(filas))
         else:
             fase = "publicación"
-            if not operacion("preparar", id=solicitud)["ok"]:
+            negocios = sorted({fila["n_negocio"] for fila in filas})
+            preparacion = operacion("preparar", id=solicitud, negocios=negocios)
+            if not preparacion["ok"]:
                 raise RuntimeError("Venció la ejecución.")
+            calcular_lote(filas, preparacion["historico"])
             resultado = operacion("publicar", id=solicitud, filas=filas)
         if not resultado["ok"]:
             raise RuntimeError("La ejecución dejó de estar activa.")

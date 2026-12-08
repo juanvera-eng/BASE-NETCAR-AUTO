@@ -10,6 +10,7 @@ const db = url && key ? createClient(url, key) : null;
 
 type Job = {
   id: string;
+  run_id: string | null;
   fuente: string;
   origen: string;
   estado: string;
@@ -34,6 +35,7 @@ export default function Panel() {
   const [message, setMessage] = useState("");
   const [statusError, setStatusError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [revision, setRevision] = useState(0);
   const userId = session?.user.id;
   const role = session?.user.app_metadata.netcar_rol;
@@ -46,6 +48,7 @@ export default function Panel() {
       setReady(true);
       if (!next) {
         setJobs([]);
+        setPendingJob(null);
         setSuccess(null);
         setStatusError("");
       }
@@ -74,6 +77,7 @@ export default function Panel() {
         }
         setStatusError("");
         setJobs(recent.data);
+        setPendingJob((job) => job && recent.data.some((row) => row.id === job.id) ? null : job);
         setSuccess(last.data);
       } finally { loading = false; }
     }
@@ -105,6 +109,7 @@ export default function Panel() {
         const payload = response instanceof Response ? await response.json().catch(() => null) : null;
         setMessage(payload?.error || "No se pudo enviar la solicitud.");
       } else {
+        if (data.ejecucion && isActive(data.ejecucion)) setPendingJob(data.ejecucion);
         setMessage(data.advertencia || (data.creada ? "Solicitud enviada a GitHub Actions." : "Ya hay una extracción activa."));
         setRevision((n) => n + 1);
       }
@@ -112,7 +117,8 @@ export default function Panel() {
   }
 
   const last = jobs[0];
-  const running = jobs.find(isActive);
+  const running = jobs.find(isActive) ?? (pendingJob && isActive(pendingJob) ? pendingJob : null);
+  const updating = busy || Boolean(running);
   const state = (job?: Job) => !job ? "Sin ejecuciones" :
     active.has(job.estado) && !isActive(job) ? "Tiempo de espera agotado" : job.estado;
 
@@ -122,8 +128,8 @@ export default function Panel() {
       {session && <button className="quiet" onClick={() => { setMessage(""); void db!.auth.signOut(); }}><LogOut size={16}/> Salir</button>}
     </div></header>
     <main>
-      <section className="heading"><div><p className="label">REPORTE DE VENTAS</p><h1>Actualizar ventas</h1><p>NetCar 8B · Fecha de negocio autorizado · Cierre mes</p></div>
-        {canRead && role === "operador" && <button className="primary" disabled={busy || Boolean(running)} onClick={() => void update()}><RefreshCw size={17}/> Actualizar</button>}
+      <section className="heading"><div><h1>Actualizar ventas</h1><p>NetCar 8B · Fecha de negocio autorizado · Cierre mes</p></div>
+        {canRead && role === "operador" && <button className="primary" disabled={updating} aria-busy={updating} onClick={() => void update()}><RefreshCw size={17} aria-hidden="true" className={updating ? "spinner" : undefined}/> {updating ? "Actualizando…" : "Actualizar"}</button>}
       </section>
       {message && <p className="notice" role="status">{message}</p>}
       {!db ? <div className="panel">Falta configurar la conexión pública del panel a Supabase.</div>
@@ -135,6 +141,7 @@ export default function Panel() {
           </form></section>
         : !canRead ? <div className="panel">Tu usuario aún no tiene acceso a NetCar.</div>
         : <>
+          {running && <p className="progress" role="status"><span className="progress-dot" aria-hidden="true"/>{running.estado === "En cola" ? "Esperando ejecutor de GitHub" : running.estado === "Descargando" ? "Descargando el reporte de NetCar" : running.estado === "Validando" ? "Validando el reporte" : "Calculando y guardando en Supabase"}{running.run_id && <a href={`https://github.com/juanvera-eng/BASE-NETCAR-AUTO/actions/runs/${running.run_id}`} target="_blank" rel="noreferrer">Ver ejecución</a>}</p>}
           <div className="metrics">
             <article className="panel"><span className="metric-icon"><Workflow size={20}/></span><h2>Estado de la fuente</h2><strong>{state(running ?? last)}</strong><p>NetCar 8B · Reporte de ventas</p></article>
             <article className="panel"><span className="metric-icon"><CalendarClock size={20}/></span><h2>Último intento</h2><strong>{date(last?.solicitada)}</strong><p>{last?.origen ?? "Sin solicitudes"}</p></article>
