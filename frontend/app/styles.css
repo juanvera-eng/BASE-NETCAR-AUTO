@@ -20,11 +20,47 @@ table{border-collapse:collapse;width:100%;text-align:left;font-size:.9rem;margin
 form label{display:grid;gap:6px;margin:15px 0;font-size:.92rem}input{border:1px solid #abbdd5;border-radius:8px;padding:10px;color:var(--ink)}
 @media(max-width:740px){main{padding:30px 16px}.top-content{padding:12px 16px}.metrics{grid-template-columns:1fr}.heading{align-items:flex-start;flex-direction:column}.panel{padding:17px}}
 
-.primary[aria-busy="true"]{opacity:1;background:#145785}
-.spinner{animation:girar .95s linear infinite;flex:none}
-@keyframes girar{to{transform:rotate(360deg)}}
+.primary[aria-busy="true"]{
+  position:relative;
+  overflow:hidden;
+  opacity:1;
+  background:#145785;
+}
+.primary[aria-busy="true"]::before,
+.primary[aria-busy="true"]::after{
+  content:"";
+  position:absolute;
+  bottom:0;
+  left:0;
+  height:4px;
+  pointer-events:none;
+}
+.primary[aria-busy="true"]::before{
+  width:100%;
+  background:#3c82ac;
+}
+.primary[aria-busy="true"]::after{
+  width:48%;
+  background:#bcecff;
+  animation:avance-actualizacion 1.25s linear infinite;
+}
+.primary[aria-busy="true"] .spinner{
+  flex:none;
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:giro-actualizacion .8s linear infinite;
+}
+@keyframes giro-actualizacion{to{transform:rotate(360deg)}}
+@keyframes avance-actualizacion{
+  from{transform:translateX(-100%)}
+  to{transform:translateX(225%)}
+}
 .progress{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;padding:12px 15px;background:#edf6fd;border:1px solid #c5deee;border-radius:9px;color:#13496e}
 .progress-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--blue);animation:pulso 1.4s ease-in-out infinite}
 .progress a{color:inherit;margin-left:auto;text-underline-offset:3px}
 @keyframes pulso{50%{opacity:.35}}
-@media(prefers-reduced-motion:reduce){.spinner,.progress-dot{animation:none}}
+@media(prefers-reduced-motion:reduce){
+  .primary[aria-busy="true"] .spinner,.progress-dot{animation:none}
+  .primary[aria-busy="true"]::after{width:100%;animation:estado-actualizacion 1.8s ease-in-out infinite}
+}
+@keyframes estado-actualizacion{50%{opacity:.35}}
