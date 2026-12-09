@@ -1,0 +1,54 @@
+name: Prueba aislada de HTML NetCar en Cloudflare
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/netcar-html-piloto.yml"]
+permissions:
+  id-token: write
+jobs:
+  validar:
+    if: github.event.head_commit.message == 'Probar HTML de NetCar con Cloudflare Browser Run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PILOTO_NETCAR_USUARIO: ${{ secrets.NETCAR_USUARIO }}
+      PILOTO_NETCAR_CLAVE: ${{ secrets.NETCAR_CLAVE }}
+    steps:
+      - name: Validar los dos negocios autorizados
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError
+          uri=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          autenticacion=Request(uri+("&" if "?" in uri else "?")+urlencode({"audience":"netcar-visor-piloto-html"}),
+              headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+          with urlopen(autenticacion,timeout=10) as respuesta:
+              jwt=json.load(respuesta)["value"]
+          usuario=os.environ["PILOTO_NETCAR_USUARIO"]
+          clave=os.environ["PILOTO_NETCAR_CLAVE"]
+          if not usuario or not clave:
+              raise SystemExit("La cuenta de integración no está configurada.")
+          completas=True
+          for negocio in ["169637","112098"]:
+              request=Request("https://netcar-visor-piloto.portillosur-netcar.workers.dev/prueba",
+                  data=json.dumps({"usuario":usuario,"clave":clave,"negocio":negocio}).encode(),
+                  headers={"Authorization":"Bearer "+jwt,"Content-Type":"application/json"})
+              try:
+                  with urlopen(request,timeout=90) as respuesta:
+                      datos=json.load(respuesta)
+                  resultado=datos.get("resultado") or {}
+                  diagnostico={k:resultado[k] for k in ("ok","fase","caracteres","filas","tablas","coincidencias","encabezadoNegocio") if k in resultado}
+                  print(json.dumps({"negocio":negocio,"http_browser":datos.get("http_browser"),"ms":datos.get("ms"),
+                      "ms_browser":datos.get("ms_browser"),"resultado":diagnostico}),flush=True)
+                  completas &= resultado.get("ok") is True
+              except HTTPError as error:
+                  print(f"Negocio {negocio}: el Worker respondió HTTP {error.code}.",flush=True)
+                  completas=False
+              except Exception as error:
+                  print(f"Negocio {negocio}: {type(error).__name__}.",flush=True)
+                  completas=False
+          raise SystemExit(0 if completas else 1)
+          PY
