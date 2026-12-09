@@ -27,7 +27,7 @@ function enlaceNetCar(numero: string) {
   return fichaNetCar + "?" + new URLSearchParams({ k: numero, "mt$opener": "true" });
 }
 
-export function BuscarNegocio() {
+export function BuscarNegocio({ tokenPiloto }: { tokenPiloto?: string }) {
   const disparador = useRef<HTMLButtonElement>(null);
   const [abierto, setAbierto] = useState(false);
 
@@ -44,12 +44,20 @@ export function BuscarNegocio() {
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
       <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio en NetCar</h2>
         <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
-      <form className="nota-form" action={fichaNetCar} method="get" target="_blank" rel="noopener">
+      {tokenPiloto ? <form className="nota-form" method="post" target="_blank" rel="noopener"
+        action="https://netcar-ficha-piloto.portillosur-netcar.workers.dev/ficha">
+        <label>Negocio de prueba<select name="negocio" defaultValue="169620">
+          <option value="169620">169620</option>
+          <option value="112098">112098</option>
+        </select></label>
+        <input type="hidden" name="token" value={tokenPiloto}/>
+        <button className="primary">Abrir ficha piloto</button>
+      </form> : <form className="nota-form" action={fichaNetCar} method="get" target="_blank" rel="noopener">
         <label>Número de negocio<input name="k" autoFocus inputMode="numeric" pattern="[1-9][0-9]*" maxLength={18}
           placeholder="Ej. 112098" required/></label>
         <input type="hidden" name="mt$opener" value="true"/>
         <button className="primary">Abrir en NetCar</button>
-      </form>
+      </form>}
       <p className="nota-credito"><span>® Marca registrada</span><span>Pablo Martínez · Jefe de Control de Negocios</span></p>
     </section>}
   </>;

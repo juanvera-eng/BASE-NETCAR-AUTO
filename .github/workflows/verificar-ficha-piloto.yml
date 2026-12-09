@@ -1,0 +1,47 @@
+name: Verificar ficha original piloto
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/netcar-piloto-original/portal.ts'
+      - '.github/workflows/verificar-ficha-piloto.yml'
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Verificar respuesta de NetCar
+        env:
+          NETCAR_USUARIO: ${{ secrets.NETCAR_USUARIO }}
+          NETCAR_CLAVE: ${{ secrets.NETCAR_CLAVE }}
+        run: |
+          deno eval --no-lock '
+            import { cargarFicha } from "./supabase/functions/netcar-piloto-original/portal.ts";
+            import { parseHTML } from "npm:linkedom@0.18.12";
+            const credencial = { usuario: Deno.env.get("NETCAR_USUARIO"), clave: Deno.env.get("NETCAR_CLAVE") };
+            if (!credencial.usuario || !credencial.clave) throw new Error("Credencial de extracción ausente");
+            for (const [indice, negocio] of ["169620", "112098"].entries()) {
+              const inicio = Date.now();
+              const html = await cargarFicha(negocio, credencial);
+              const { document } = parseHTML(html);
+              const tablas = document.querySelectorAll("table").length;
+              const filas = document.querySelectorAll("tr").length;
+              const estilos = document.querySelectorAll("link[rel=stylesheet],style").length;
+              if (tablas < 2 || filas < 30 || estilos < 1) throw new Error("La ficha recibida está incompleta");
+              console.log(JSON.stringify({ caso: indice + 1, tablas, filas, estilos, ms: Date.now() - inicio }));
+            }
+          '
+      - name: Verificar que el proxy rechaza credenciales inválidas
+        run: |
+          estado="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' \
+            -H 'Origin: https://base-netcar-auto.pages.dev' \
+            --data 'negocio=169620&token=invalido' \
+            'https://netcar-ficha-piloto.portillosur-netcar.workers.dev/ficha')"
+          test "$estado" = 401

@@ -38,10 +38,15 @@ export default function Panel() {
   const [busy, setBusy] = useState(false);
   const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [revision, setRevision] = useState(0);
+  const [piloto, setPiloto] = useState(false);
   const [seccion, setSeccion] = useState<"ventas" | "actualizaciones">("ventas");
   const userId = session?.user.id;
   const role = session?.user.app_metadata.netcar_rol;
   const canRead = role === "operador" || role === "lector";
+
+  useEffect(() => {
+    setPiloto(new URLSearchParams(window.location.search).get("piloto") === "1");
+  }, []);
 
   useEffect(() => {
     if (!db) return;
@@ -147,7 +152,7 @@ export default function Panel() {
             <button type="button" aria-pressed={seccion === "ventas"} onClick={() => setSeccion("ventas")}>Ventas</button>
             <button type="button" aria-pressed={seccion === "actualizaciones"} onClick={() => setSeccion("actualizaciones")}>Actualizaciones</button>
           </nav>
-          <BuscarNegocio key={userId}/>
+          <BuscarNegocio key={userId} tokenPiloto={piloto && role === "operador" ? session?.access_token : undefined}/>
           {running && <p className="progress" role="status"><span className="progress-dot" aria-hidden="true"/>{running.estado === "En cola" ? "Esperando ejecutor de GitHub" : running.estado === "Descargando" ? "Descargando el reporte de NetCar" : running.estado === "Validando" ? "Validando el reporte" : "Calculando y guardando en Supabase"}{running.run_id && <a href={`https://github.com/juanvera-eng/BASE-NETCAR-AUTO/actions/runs/${running.run_id}`} target="_blank" rel="noreferrer">Ver ejecución</a>}</p>}
           {seccion === "ventas" && <VistaVentas key={userId} db={db} ultimaCarga={success?.id ?? null}/>}
           <div hidden={seccion !== "actualizaciones"}>
