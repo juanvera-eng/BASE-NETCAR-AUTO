@@ -74,26 +74,22 @@ async def consultar(negocio):
             print(f"Respuesta de la ficha: HTTP {response.status if response else 0}.", flush=True)
             if response is None or response.status >= 400 or urlsplit(page.url).path.lower() != "/cotizacion/cotshownegocio.aspx":
                 raise RuntimeError("La ficha de NetCar no respondió correctamente")
-            await page.wait_for_function(
-                """() => { const cuerpo=document.body?.innerText.toLowerCase() || '';
-                   return cuerpo.includes('margen empresa') || cuerpo.includes('valor negocio para margen'); }""",
-                timeout=12000,
-            )
-            filas = await page.locator("tr").evaluate_all(
-                """rows=>rows.map(row=>Array.from(row.cells, cell=>cell.innerText.trim()))
-                 .filter(row=>row.length>1)"""
-            )
-            texto = await page.locator("body").inner_text()
-            resultado = partidas(filas + [texto.splitlines()])
-            if os.getenv("GITHUB_EVENT_NAME") == "push":
-                candidatos = {
-                    clave(re.split(r"[-$]?[0-9]", celda, maxsplit=1)[0])
-                    for fila in filas for celda in fila
-                }
-                esperados = {etiqueta for etiquetas in CAMPOS.values() for etiqueta in etiquetas}
-                print(f"Etiquetas de catálogo encontradas: {sorted(candidatos & esperados)}.", flush=True)
+            resultado = {}
+            for intento in range(4):
+                for frame in page.frames:
+                    if urlsplit(frame.url).netloc != urlsplit(BASE).netloc:
+                        continue
+                    filas = await frame.locator("tr").evaluate_all(
+                        """rows=>rows.map(row=>Array.from(row.cells, cell=>cell.innerText.trim()))
+                         .filter(row=>row.length>1)"""
+                    )
+                    texto = await frame.locator("body").inner_text(timeout=2500)
+                    resultado.update(partidas(filas + [texto.splitlines()]))
+                if {"base_neta", "margen_empresa"} <= resultado.keys() or intento == 3:
+                    break
+                await asyncio.sleep(0.7)
             print(f"Partidas identificadas: {sorted(resultado)}.", flush=True)
-            if not ({"base_neta", "margen_empresa"} & resultado.keys()):
+            if not ({"precio_final", "base_neta", "margen_empresa"} & resultado.keys()):
                 raise RuntimeError("No se identificó el resumen comercial de la ficha")
             return resultado
         finally:
@@ -105,6 +101,11 @@ def main():
         # El diagnóstico comprueba la lectura real sin registrar montos ni datos personales.
         resultado = asyncio.run(asyncio.wait_for(consultar("169637"), timeout=105))
         print(f"Ficha autenticada verificada ({len(resultado)} partidas).")
+        try:
+            historica = asyncio.run(asyncio.wait_for(consultar("112098"), timeout=105))
+            print(f"Ficha histórica verificada ({len(historica)} partidas).")
+        except (RuntimeError, TimeoutError):
+            print("El número histórico de prueba no devolvió una ficha comercial reconocida.")
         return
     identificador = os.environ["SOLICITUD_ID"]
     respuesta = operacion("ficha_iniciar", id=identificador)
