@@ -22,20 +22,22 @@ const entero = new Intl.NumberFormat("es-CL");
 const monto = (valor: number | null) => valor === null ? "—" : moneda.format(valor);
 const fecha = (valor: string | null) => valor ? valor.split("-").reverse().join("/") : "—";
 type Seleccion = { numero: string };
-type PanelNegocio = { negocio: string; html: string };
+type VistaFicha = "negocio" | "completa";
+type PanelNegocio = { negocio: string; vista: VistaFicha; html: string };
 
 export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion: Seleccion | null }) {
   const disparador = useRef<HTMLButtonElement>(null);
   const solicitud = useRef<AbortController | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [numero, setNumero] = useState("");
+  const [vista, setVista] = useState<VistaFicha>("completa");
   const [panel, setPanel] = useState<PanelNegocio | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => () => solicitud.current?.abort(), []);
 
-  const consultar = useCallback(async (valor: string) => {
+  const consultar = useCallback(async (valor: string, modo: VistaFicha) => {
     const negocio = valor.trim().replace(/^0+/, "");
     if (!/^[1-9]\d{0,17}$/.test(negocio)) {
       setError("Ingresa un número de negocio válido.");
@@ -44,15 +46,16 @@ export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion
     solicitud.current?.abort();
     const control = new AbortController();
     solicitud.current = control;
+    setVista(modo);
     setPanel(null);
     setError("");
     setBuscando(true);
     try {
-      const { data, error } = await db.functions.invoke("netcar-visor", { body: { negocio }, signal: control.signal });
+      const { data, error } = await db.functions.invoke("netcar-visor", { body: { negocio, vista: modo }, signal: control.signal });
       if (control.signal.aborted) return;
-      if (error || typeof data?.html !== "string" || data.negocio !== negocio) {
+      if (error || typeof data?.html !== "string" || data.negocio !== negocio || data.vista !== modo) {
         const detalles = error?.context instanceof Response ? await error.context.json().catch(() => null) : null;
-        if (!control.signal.aborted) setError(detalles?.error || "No se pudo abrir la sección Negocio.");
+        if (!control.signal.aborted) setError(detalles?.error || "No se pudo abrir la ficha.");
         return;
       }
       setPanel(data as PanelNegocio);
@@ -67,7 +70,7 @@ export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion
     if (!seleccion) return;
     setNumero(seleccion.numero);
     setAbierto(true);
-    void consultar(seleccion.numero);
+    void consultar(seleccion.numero, "completa");
   }, [seleccion, consultar]);
 
   function cerrar() {
@@ -81,20 +84,30 @@ export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion
     <button ref={disparador} className="buscar-flotante" type="button" aria-label="Buscar negocio en NetCar"
       aria-controls="nota-panel" aria-expanded={abierto} title="Buscar negocio en NetCar"
       onClick={() => abierto ? cerrar() : setAbierto(true)}><Search size={25} aria-hidden="true"/></button>
-    {abierto && <section id="nota-panel" className={`nota-panel${panel ? " visor-ampliado" : ""}`} aria-labelledby="nota-titulo"
+    {abierto && <section id="nota-panel" className={`nota-panel${panel || buscando ? " visor-ampliado" : ""}${(panel || buscando) && vista === "completa" ? " visor-completo" : ""}`} aria-labelledby="nota-titulo"
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
       <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio en NetCar</h2>
         <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
-      <form className="nota-form" onSubmit={event => { event.preventDefault(); void consultar(numero); }}>
+      <form className="nota-form" onSubmit={event => { event.preventDefault(); void consultar(numero, vista); }}>
         <label>Número de negocio<input autoFocus inputMode="numeric" pattern="0*[1-9][0-9]*" maxLength={18} placeholder="Ej. 112098"
           value={numero} onChange={event => setNumero(event.target.value)} required/></label>
         <button className="primary" disabled={buscando}>{buscando && <span className="visor-giro"><LoaderCircle size={16} aria-hidden="true"/></span>}{buscando ? "Consultando…" : "Ver negocio"}</button>
       </form>
+      <div className="visor-modos" aria-label="Vista de la ficha">
+        {(["completa", "negocio"] as const).map(modo =>
+          <button key={modo} type="button" className="quiet" aria-pressed={vista === modo} disabled={buscando}
+            onClick={() => {
+              if (panel && modo !== vista) void consultar(panel.negocio, modo);
+              else setVista(modo);
+            }}>{modo === "completa" ? "Ficha completa" : "Solo Negocio"}</button>
+        )}
+      </div>
+      {vista === "completa" && <p className="visor-aviso">Modo lectura · Se ocultan campos de identificación y contacto.</p>}
       {buscando && <p className="visor-aviso" role="status">Consultando en NetCar…</p>}
       {error && <p className="ventas-error visor-aviso" role="alert">{error}</p>}
       {panel && <div className="visor-ficha">
-        <h3>Negocio {panel.negocio}</h3>
-        <iframe title={`Sección Negocio de NetCar para ${panel.negocio}`} srcDoc={panel.html} sandbox="" referrerPolicy="no-referrer"/>
+        <h3>{panel.vista === "completa" ? "Ficha completa" : "Negocio"} · {panel.negocio}</h3>
+        <iframe title={`${panel.vista === "completa" ? "Ficha completa" : "Sección Negocio"} de NetCar para ${panel.negocio}`} srcDoc={panel.html} sandbox="" referrerPolicy="no-referrer"/>
       </div>}
       <p className="nota-credito"><span>® Marca registrada</span><span>Pablo Martínez · Jefe de Control de Negocios</span></p>
     </section>}

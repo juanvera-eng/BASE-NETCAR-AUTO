@@ -92,3 +92,10 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 .visor-ficha iframe{display:block;width:100%;height:min(50dvh,460px);border:1px solid var(--border);border-radius:9px;background:white}
 @media(max-width:640px){.nota-panel.visor-ampliado{width:calc(100vw - 30px);max-height:calc(100dvh - 100px)}}
 @media(prefers-reduced-motion:reduce){.visor-giro{animation:none}}
+
+.visor-modos{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.visor-modos .quiet{font-size:.82rem;padding:5px 9px}
+.visor-modos button[aria-pressed="true"]{background:#e7f3fb;color:#0d557f;border-color:#8dbbd3}
+.nota-panel.visor-completo{width:min(1150px,calc(100vw - 44px));max-height:calc(100dvh - 112px)}
+.visor-completo .visor-ficha iframe{height:min(66dvh,720px)}
+@media(max-width:640px){.nota-panel.visor-completo{width:calc(100vw - 30px);max-height:calc(100dvh - 100px)}.visor-completo .visor-ficha iframe{height:57dvh}}

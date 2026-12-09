@@ -31,6 +31,8 @@ Deno.serve(async req => {
     let body;
     try{body=JSON.parse(raw);}catch{return json({error:"Solicitud inválida."},400);}
     const negocio=body?.negocio;
+    const vista=body?.vista ?? "negocio";
+    if(vista!=="negocio"&&vista!=="completa")return json({error:"Vista inválida."},400);
     if(typeof negocio!=="string"||!/^([1-9]\d{0,17})$/.test(negocio))return json({error:"Número de negocio inválido."},400);
 
     const estado=await admin.rpc("netcar_visor_acceso",{p_usuario:data.user.id});
@@ -38,13 +40,13 @@ Deno.serve(async req => {
     if(estado.data?.limite)return json({error:"Hay demasiadas consultas en este momento. Intenta en un minuto."},429);
     if(!estado.data?.disponible)return json({error:"El visor de NetCar no está configurado."},503);
     const credencial=estado.data.credencial;
-    const resultado=await consultar(negocio,credencial);
+    const resultado=await consultar(negocio,credencial,vista);
     if(!resultado.panel){
-      return json({error:resultado.fase==="ficha"||resultado.fase==="sección Negocio"
-        ? "NetCar no devolvió una sección Negocio para ese número."
-        : "NetCar no está disponible en este momento. Intenta nuevamente."}, resultado.fase==="sección Negocio"?404:502);
+      return json({error:["ficha","sección Negocio","ficha completa"].includes(resultado.fase??"")
+        ? "NetCar no devolvió la vista solicitada para ese número."
+        : "NetCar no está disponible en este momento. Intenta nuevamente."}, ["sección Negocio","ficha completa"].includes(resultado.fase??"")?404:502);
     }
-    return json({negocio,html:resultado.panel.html});
+    return json({negocio,vista,html:resultado.panel.html});
   }catch{
     return json({error:"No se pudo completar la consulta."},500);
   }
