@@ -54,7 +54,7 @@ export function BuscarNegocio() {
         <input type="hidden" name="mt$opener" value="true"/>
         <button className="primary">Abrir en NetCar <ExternalLink size={14} aria-hidden="true"/></button>
       </form>
-      <a className="nota-consulta" href={urlConsulta} target="_blank" rel="noopener noreferrer">Abrir Consulta 8B <ExternalLink size={14} aria-hidden="true"/></a>
+      <p className="nota-credito"><span>® Marca registrada</span><span>Pablo Martínez · Jefe de Control de Negocios</span></p>
     </section>}
   </>;
 }
