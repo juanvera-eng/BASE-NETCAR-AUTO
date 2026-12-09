@@ -3,6 +3,7 @@
 import { createClient, type Session } from "@supabase/supabase-js";
 import { ArrowDownToLine, CalendarClock, CircleCheck, Database, History, LoaderCircle, LogOut, RefreshCw, Workflow } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { BuscarNota, VistaVentas } from "./ventas";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -37,6 +38,7 @@ export default function Panel() {
   const [busy, setBusy] = useState(false);
   const [pendingJob, setPendingJob] = useState<Job | null>(null);
   const [revision, setRevision] = useState(0);
+  const [seccion, setSeccion] = useState<"ventas" | "actualizaciones">("ventas");
   const userId = session?.user.id;
   const role = session?.user.app_metadata.netcar_rol;
   const canRead = role === "operador" || role === "lector";
@@ -128,7 +130,7 @@ export default function Panel() {
       {session && <button className="quiet" onClick={() => { setMessage(""); void db!.auth.signOut(); }}><LogOut size={16}/> Salir</button>}
     </div></header>
     <main>
-      <section className="heading"><div><h1>Actualizar ventas</h1><p>NetCar 8B · Fecha de negocio autorizado · Cierre mes</p></div>
+      <section className="heading"><div><h1>Ventas NetCar</h1><p>NetCar 8B · Fecha de negocio autorizado · Cierre mes</p></div>
         {canRead && role === "operador" && <button className="primary" disabled={updating} aria-busy={updating} onClick={() => void update()}><span className="refresh-wheel" aria-hidden="true">{updating ? <LoaderCircle size={17}/> : <RefreshCw size={17}/>}</span> {updating ? "Actualizando…" : "Actualizar"}</button>}
       </section>
       {message && <p className="notice" role="status">{message}</p>}
@@ -141,7 +143,14 @@ export default function Panel() {
           </form></section>
         : !canRead ? <div className="panel">Tu usuario aún no tiene acceso a NetCar.</div>
         : <>
+          <nav className="panel-nav" aria-label="Secciones de NetCar">
+            <button type="button" aria-pressed={seccion === "ventas"} onClick={() => setSeccion("ventas")}>Ventas</button>
+            <button type="button" aria-pressed={seccion === "actualizaciones"} onClick={() => setSeccion("actualizaciones")}>Actualizaciones</button>
+          </nav>
+          <BuscarNota key={userId} db={db}/>
           {running && <p className="progress" role="status"><span className="progress-dot" aria-hidden="true"/>{running.estado === "En cola" ? "Esperando ejecutor de GitHub" : running.estado === "Descargando" ? "Descargando el reporte de NetCar" : running.estado === "Validando" ? "Validando el reporte" : "Calculando y guardando en Supabase"}{running.run_id && <a href={`https://github.com/juanvera-eng/BASE-NETCAR-AUTO/actions/runs/${running.run_id}`} target="_blank" rel="noreferrer">Ver ejecución</a>}</p>}
+          {seccion === "ventas" && <VistaVentas key={userId} db={db} ultimaCarga={success?.id ?? null}/>}
+          <div hidden={seccion !== "actualizaciones"}>
           <div className="metrics">
             <article className="panel"><span className="metric-icon"><Workflow size={20}/></span><h2>Estado de la fuente</h2><strong>{state(running ?? last)}</strong><p>NetCar 8B · Reporte de ventas</p></article>
             <article className="panel"><span className="metric-icon"><CalendarClock size={20}/></span><h2>Último intento</h2><strong>{date(last?.solicitada)}</strong><p>{last?.origen ?? "Sin solicitudes"}</p></article>
@@ -153,7 +162,9 @@ export default function Panel() {
               <tbody>{jobs.map((job) => <tr key={job.id}><td>{date(job.solicitada)}</td><td>{job.origen}</td><td><span className="badge" data-state={job.estado}>{state(job)}</span></td><td>{job.periodo ?? "—"}</td><td>{job.filas ?? "—"}</td><td>{job.detalle ?? "—"}</td></tr>)}</tbody>
             </table></div> : <p className="empty"><ArrowDownToLine size={18}/> Aún no hay ejecuciones registradas.</p>}
           </section>
+          </div>
         </>}
     </main>
   </>;
 }
+
