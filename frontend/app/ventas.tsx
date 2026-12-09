@@ -33,6 +33,8 @@ export function BuscarNegocio({ db }: { db: SupabaseClient }) {
   const [panel, setPanel] = useState<PanelNegocio | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState("");
+  const negocioIngresado = numero.trim().replace(/^0+/, "");
+  const negocioValido = /^[1-9]\d{0,17}$/.test(negocioIngresado);
 
   useEffect(() => () => solicitud.current?.abort(), []);
 
@@ -79,17 +81,23 @@ export function BuscarNegocio({ db }: { db: SupabaseClient }) {
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
       <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio en NetCar</h2>
         <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
-      <form className="nota-form" onSubmit={event => { event.preventDefault(); void consultar(numero); }}>
+      <form className="nota-form nota-form-acciones" onSubmit={event => { event.preventDefault(); void consultar(numero); }}>
         <label>Número de negocio<input autoFocus inputMode="numeric" pattern="0*[1-9][0-9]*" maxLength={18} placeholder="Ej. 112098"
           value={numero} onChange={event => setNumero(event.target.value)} required/></label>
-        <button className="primary" disabled={buscando}>{buscando && <span className="visor-giro"><LoaderCircle size={16} aria-hidden="true"/></span>}{buscando ? "Consultando…" : "Ver negocio"}</button>
+        <div className="nota-acciones">
+          <button className="primary" disabled={buscando || !negocioValido}>
+            {buscando && <span className="visor-giro"><LoaderCircle size={16} aria-hidden="true"/></span>}
+            {buscando ? "Consultando…" : "Ver ficha"}
+          </button>
+          {negocioValido
+            ? <a className="quiet nota-enlace" href={enlaceNetCar(negocioIngresado)} target="_blank" rel="noopener">Abrir original en NetCar</a>
+            : <button className="quiet" type="button" disabled>Abrir original en NetCar</button>}
+        </div>
       </form>
       {buscando && <p className="visor-aviso" role="status">Consultando en NetCar…</p>}
       {error && <p className="ventas-error visor-aviso" role="alert">{error}</p>}
       {panel && <div className="visor-ficha">
-        <div className="visor-encabezado"><h3>Negocio {panel.negocio}</h3>
-          <a className="netcar-negocio" href={enlaceNetCar(panel.negocio)} target="_blank" rel="noopener">Abrir original en NetCar</a>
-        </div>
+        <h3>Negocio {panel.negocio}</h3>
         <iframe title={`Ficha de NetCar para ${panel.negocio}`} srcDoc={panel.html} sandbox="" referrerPolicy="no-referrer"/>
       </div>}
       <p className="nota-credito"><span>® Marca registrada</span><span>Pablo Martínez · Jefe de Control de Negocios</span></p>

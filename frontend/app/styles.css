@@ -96,5 +96,7 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 .visor-completo .visor-ficha iframe{height:min(66dvh,720px)}
 @media(max-width:640px){.nota-panel.visor-completo{width:calc(100vw - 30px);max-height:calc(100dvh - 100px)}.visor-completo .visor-ficha iframe{height:57dvh}}
 
-.visor-encabezado{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;margin-bottom:8px}
-.visor-encabezado h3{margin:0}
+
+.nota-form-acciones{display:grid;align-items:stretch}
+.nota-acciones{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nota-enlace{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
