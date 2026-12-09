@@ -41,6 +41,7 @@ export default function Panel() {
   const [seccion, setSeccion] = useState<"ventas" | "actualizaciones">("ventas");
   const userId = session?.user.id;
   const role = session?.user.app_metadata.netcar_rol;
+  const tokenFicha = role === "operador" && session?.user.id === "26c61345-fb91-4811-b6ab-f3027037528b" ? session.access_token : undefined;
   const canRead = role === "operador" || role === "lector";
 
   useEffect(() => {
@@ -147,9 +148,9 @@ export default function Panel() {
             <button type="button" aria-pressed={seccion === "ventas"} onClick={() => setSeccion("ventas")}>Ventas</button>
             <button type="button" aria-pressed={seccion === "actualizaciones"} onClick={() => setSeccion("actualizaciones")}>Actualizaciones</button>
           </nav>
-          <BuscarNegocio key={userId} db={db}/>
+          <BuscarNegocio key={userId} token={tokenFicha}/>
           {running && <p className="progress" role="status"><span className="progress-dot" aria-hidden="true"/>{running.estado === "En cola" ? "Esperando ejecutor de GitHub" : running.estado === "Descargando" ? "Descargando el reporte de NetCar" : running.estado === "Validando" ? "Validando el reporte" : "Calculando y guardando en Supabase"}{running.run_id && <a href={`https://github.com/juanvera-eng/BASE-NETCAR-AUTO/actions/runs/${running.run_id}`} target="_blank" rel="noreferrer">Ver ejecución</a>}</p>}
-          {seccion === "ventas" && <VistaVentas key={userId} db={db} ultimaCarga={success?.id ?? null}/>}
+          {seccion === "ventas" && <VistaVentas key={userId} db={db} ultimaCarga={success?.id ?? null} token={tokenFicha}/>}
           <div hidden={seccion !== "actualizaciones"}>
           <div className="metrics">
             <article className="panel"><span className="metric-icon"><Workflow size={20}/></span><h2>Estado de la fuente</h2><strong>{state(running ?? last)}</strong><p>NetCar 8B · Reporte de ventas</p></article>

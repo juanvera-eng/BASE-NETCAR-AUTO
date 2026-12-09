@@ -83,20 +83,8 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 
 .nota-credito{display:flex;flex-wrap:wrap;gap:2px 9px;border-top:1px solid var(--border);padding-top:9px;color:var(--muted);font-size:.73rem;line-height:1.45}
 
-.nota-panel.visor-ampliado{width:min(900px,calc(100vw - 44px));max-height:min(680px,calc(100dvh - 112px))}
-.visor-aviso{font-size:.85rem;margin:0 0 12px}
-.visor-giro{display:grid;place-items:center;animation:giro-actualizacion .85s linear infinite}
-.visor-ficha{margin:0 0 12px}
-.visor-ficha h3{margin:0 0 8px;font-size:.95rem}
-.visor-ficha iframe{display:block;width:100%;height:min(50dvh,460px);border:1px solid var(--border);border-radius:9px;background:white}
-@media(max-width:640px){.nota-panel.visor-ampliado{width:calc(100vw - 30px);max-height:calc(100dvh - 100px)}}
-@media(prefers-reduced-motion:reduce){.visor-giro{animation:none}}
-
-.nota-panel.visor-completo{width:min(1150px,calc(100vw - 44px));max-height:calc(100dvh - 112px)}
-.visor-completo .visor-ficha iframe{height:min(66dvh,720px)}
-@media(max-width:640px){.nota-panel.visor-completo{width:calc(100vw - 30px);max-height:calc(100dvh - 100px)}.visor-completo .visor-ficha iframe{height:57dvh}}
 
 
-.nota-form-acciones{display:grid;align-items:stretch}
-.nota-acciones{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.nota-enlace{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+
+
+.negocio-consulta{border:0;background:none;padding:0;cursor:pointer}
