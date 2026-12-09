@@ -1,0 +1,118 @@
+name: Prueba de HTML NetCar sin navegador
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/netcar-prueba-http.yml"]
+permissions: {}
+jobs:
+  lectura:
+    if: github.event.head_commit.message == 'Probar lectura HTTPS normal de NetCar sin navegador'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      PILOTO_NETCAR_USUARIO: ${{ secrets.NETCAR_USUARIO }}
+      PILOTO_NETCAR_CLAVE: ${{ secrets.NETCAR_CLAVE }}
+    steps:
+      - name: Validar formulario y panel comercial por HTTPS
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from http.cookiejar import CookieJar
+          import json, os, re, time, unicodedata
+          from urllib.parse import urlencode, urljoin, urlsplit
+          from urllib.request import Request, build_opener, HTTPCookieProcessor, HTTPRedirectHandler
+          from urllib.error import HTTPError
+
+          BASE="https://netcarportillosur.com"
+          def mismo_origen(url):
+              p=urlsplit(url)
+              return p.scheme=="https" and p.netloc==urlsplit(BASE).netloc and not p.username
+
+          class RedireccionSegura(HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):
+                  if not mismo_origen(newurl):
+                      raise RuntimeError("Redirección fuera de NetCar")
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+          class Documento(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.formularios=[]
+                  self.form=None
+                  self.textos=[]
+                  self.oculto=0
+                  self.filas=0
+                  self.tablas=0
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag in ("style","script"): self.oculto+=1
+                  if tag=="table": self.tablas+=1
+                  if tag=="tr": self.filas+=1
+                  if tag=="form":
+                      self.form={"action":a.get("action"),"method":a.get("method"),"campos":{}}
+                      self.formularios.append(self.form)
+                  if tag=="input" and self.form is not None and a.get("name") and "disabled" not in a:
+                      if a.get("type") not in ("checkbox","radio","button"):
+                          self.form["campos"][a["name"]]=a.get("value","")
+              def handle_endtag(self,tag):
+                  if tag=="form":self.form=None
+                  if tag in ("style","script") and self.oculto:self.oculto-=1
+              def handle_data(self,text):
+                  if not self.oculto and text.strip():self.textos.append(text.strip())
+
+          sesion=build_opener(HTTPCookieProcessor(CookieJar()), RedireccionSegura())
+          def pagina(url,form=None,origen=None):
+              if not mismo_origen(url):raise RuntimeError("URL no autorizada")
+              headers={"User-Agent":"NetCar Portillo Sur - consulta autorizada","Accept":"text/html"}
+              if origen:headers["Referer"]=origen
+              if form is not None:
+                  headers["Content-Type"]="application/x-www-form-urlencoded"
+                  headers["Origin"]=BASE
+              requerimiento=Request(url,data=None if form is None else urlencode(form).encode(),headers=headers)
+              with sesion.open(requerimiento,timeout=12) as respuesta:
+                  if not mismo_origen(respuesta.geturl()):raise RuntimeError("Respuesta fuera de NetCar")
+                  doc=Documento()
+                  doc.feed(respuesta.read(2000000).decode(respuesta.headers.get_content_charset() or "utf-8",errors="replace"))
+                  return doc,respuesta.geturl()
+          def buscador(documento):
+              return next((f for f in documento.formularios if {"UserName","Password","Submit"} <= f["campos"].keys()),None)
+          def normal(s):
+              return re.sub(r"\s+"," ","".join(c for c in unicodedata.normalize("NFD",s.lower()) if not unicodedata.combining(c))).strip()
+
+          fases="inicio"
+          try:
+              inicio, url=pagina(BASE+"/")
+              login=buscador(inicio)
+              if login is None or login["method"].lower()!="post":raise RuntimeError("Formulario de NetCar no reconocido")
+              credenciales={"UserName":os.environ["PILOTO_NETCAR_USUARIO"],"Password":os.environ["PILOTO_NETCAR_CLAVE"]}
+              if not all(credenciales.values()):raise RuntimeError("No están configurados los secretos NetCar")
+              fases="autenticación estándar"
+              t=time.monotonic()
+              inicio,_=pagina(urljoin(url,login["action"] or url),{**login["campos"],**credenciales},url)
+              if buscador(inicio):raise RuntimeError("NetCar mantuvo el formulario de acceso")
+              fases="Consulta 8B"
+              _,url_8b=pagina(BASE+"/cotizacion/cotconsultanegocioventassindependencias.aspx")
+              if urlsplit(url_8b).path.lower()=="/default.aspx":raise RuntimeError("NetCar pidió volver a iniciar sesión")
+              print("Sesión HTTPS confirmada en Consulta 8B en",round(time.monotonic()-t,2),"segundos.",flush=True)
+              completos=True
+              for negocio in ("169637","112098"):
+                  fases="ficha "+negocio
+                  destino=BASE+"/cotizacion/cotShownegocio.aspx?"+urlencode({"k":negocio,"mt$opener":"true"})
+                  tiempo=time.monotonic()
+                  doc,ficha_url=pagina(destino,origen=url_8b)
+                  texto=normal(" ".join(doc.textos))
+                  encabezado=any(normal(s)=="negocio" for s in doc.textos)
+                  etiquetas=[x for x in ("precio final","precio lista","costo vehiculo","margen empresa","valor negocio","condiciones adicionales") if x in texto]
+                  disponible=not buscador(doc) and bool(len(etiquetas)>=2 and doc.filas>0)
+                  print(json.dumps({"negocio":negocio,"segundos":round(time.monotonic()-tiempo,2),
+                      "panel_html":disponible,"titulo_negocio":encabezado,"tablas":doc.tablas,
+                      "filas":doc.filas,"etiquetas_encontradas":etiquetas}),flush=True)
+                  completos &= disponible
+              raise SystemExit(0 if completos else 1)
+          except HTTPError as error:
+              raise SystemExit(f"{fases}: HTTP {error.code}") from None
+          except RuntimeError as error:
+              raise SystemExit(f"{fases}: {error}") from None
+          except Exception as error:
+              raise SystemExit(f"{fases}: {type(error).__name__}") from None
+          PY
