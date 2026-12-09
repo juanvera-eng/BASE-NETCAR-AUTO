@@ -4,6 +4,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { ArrowDownToLine, CalendarClock, CircleCheck, Database, History, LoaderCircle, LogOut, RefreshCw, Timer, UserRound, Workflow } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { BuscarNegocio, VistaVentas } from "./ventas";
+import { Programacion } from "./programacion";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -194,6 +195,7 @@ export default function Panel() {
               <p>{success ? `Mes ${success.periodo ?? "—"} · ${success.filas ?? 0} documentos` : "Sin cargas publicadas"}</p>
             </article>
           </div>
+          {seccion === "actualizaciones" && role === "operador" && <Programacion key={userId} db={db}/>}
           {statusError && <p className="notice" role="status">{statusError}</p>}
           <section className="panel history"><div className="history-title">
               <h2><History size={21} aria-hidden="true"/> Historial de actualizaciones</h2>

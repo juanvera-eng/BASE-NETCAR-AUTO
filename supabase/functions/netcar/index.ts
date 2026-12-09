@@ -34,7 +34,7 @@ async function identifyRunner(token: string) {
       p.workflow_ref !== `${repo}/.github/workflows/netcar-8b.yml@refs/heads/main` ||
       (p.event_name !== "schedule" && p.event_name !== "workflow_dispatch" && p.event_name !== "push") ||
       typeof p.run_id !== "string" || !runId.test(p.run_id)) return null;
-  return { runId: p.run_id, origen: p.event_name === "workflow_dispatch" ? "Manual" : "Programada", diagnostico: p.event_name === "push" };
+  return { runId: p.run_id, evento: p.event_name, origen: p.event_name === "workflow_dispatch" ? "Manual" : "Programada", diagnostico: p.event_name === "push" };
 }
 
 async function githubAppToken() {
@@ -74,6 +74,12 @@ Deno.serve(async (req) => {
       if (!runner) return json({ error: "Identidad de workflow no autorizada." }, 401);
       const body = await req.json();
       const { accion, id, run_id, periodo, fase, filas, negocios } = body;
+      if (accion === "revisar_programacion") {
+        if (runner.evento !== "schedule" || run_id !== runner.runId) return json({ error: "Revisión no autorizada." }, 403);
+        const { data, error } = await admin.rpc("netcar_revisar_programacion", { p_run_id: runner.runId });
+        if (error) throw new Error("No se pudo revisar la programación");
+        return json(data);
+      }
       if (!actions.has(accion) || run_id !== runner.runId ||
           (!["programar", "pendiente"].includes(accion) && (typeof id !== "string" || !uid.test(id))) ||
           (["programar", "iniciar"].includes(accion) && (typeof periodo !== "string" || !period.test(periodo)))) {
