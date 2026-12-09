@@ -63,8 +63,7 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 .nota-aviso{font-size:.82rem;margin-top:9px}
 .nota-encabezado{margin-bottom:10px}.nota-encabezado h2{display:flex;align-items:center;gap:8px;font-size:1.1rem}
 .nota-form{display:flex;align-items:flex-end;gap:9px;margin:14px 0}
-.nota-form label{flex:1;min-width:0;margin:0}.nota-form input,.nota-form select{width:100%}
-.nota-form select{min-height:42px;margin-top:4px;padding:8px 10px;background:var(--white);color:var(--ink);border:1px solid #abbdd5;border-radius:7px;font:inherit}
+.nota-form label{flex:1;min-width:0;margin:0}.nota-form input{width:100%}
 .nota-resultados{list-style:none;margin:10px 0 14px;padding:0;border-top:1px solid var(--border)}
 .nota-resultados li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--border)}
 .copiar-negocio{display:inline-flex;align-items:center;gap:5px;font-size:.84rem}
@@ -83,3 +82,19 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 @media(max-width:390px){.nota-form{display:grid}.nota-form button{justify-self:start}}
 
 .nota-credito{display:flex;flex-wrap:wrap;gap:2px 9px;border-top:1px solid var(--border);padding-top:9px;color:var(--muted);font-size:.73rem;line-height:1.45}
+
+.nota-panel.visor-ampliado{width:min(900px,calc(100vw - 44px));max-height:min(680px,calc(100dvh - 112px))}
+.visor-aviso{font-size:.85rem;margin:0 0 12px}
+.visor-giro{display:grid;place-items:center;animation:giro-actualizacion .85s linear infinite}
+.visor-ficha{margin:0 0 12px}
+.visor-ficha h3{margin:0 0 8px;font-size:.95rem}
+.visor-ficha iframe{display:block;width:100%;height:min(50dvh,460px);border:1px solid var(--border);border-radius:9px;background:white}
+@media(max-width:640px){.nota-panel.visor-ampliado{width:calc(100vw - 30px);max-height:calc(100dvh - 100px)}}
+@media(prefers-reduced-motion:reduce){.visor-giro{animation:none}}
+
+.nota-panel.visor-completo{width:min(1150px,calc(100vw - 44px));max-height:calc(100dvh - 112px)}
+.visor-completo .visor-ficha iframe{height:min(66dvh,720px)}
+@media(max-width:640px){.nota-panel.visor-completo{width:calc(100vw - 30px);max-height:calc(100dvh - 100px)}.visor-completo .visor-ficha iframe{height:57dvh}}
+
+.visor-encabezado{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;margin-bottom:8px}
+.visor-encabezado h3{margin:0}
