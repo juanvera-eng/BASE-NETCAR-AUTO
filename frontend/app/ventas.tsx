@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Copy, ExternalLink, FileSearch, Search, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, FileSearch, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -16,111 +16,52 @@ type Consulta = {
   opciones: { sucursales: string[]; marcas: string[]; dtes: string[] } | null;
 };
 
-const limpia = { desde: "", hasta: "", sucursal: "", marca: "", dte: "", signo: "" };
+const limpia = { desde: "", hasta: "", sucursal: "", marca: "", dte: "", signo: "", busqueda: "" };
 const moneda = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" });
 const entero = new Intl.NumberFormat("es-CL");
 const monto = (valor: number | null) => valor === null ? "—" : moneda.format(valor);
 const fecha = (valor: string | null) => valor ? valor.split("-").reverse().join("/") : "—";
 const urlConsulta = "https://netcarportillosur.com/cotizacion/cotconsultanegocioventassindependencias.aspx";
 
+const urlFicha = "https://netcarportillosur.com/cotizacion/cotShownegocio.aspx";
+
 function enlaceNegocio(negocio: string) {
   return /^\d+$/.test(negocio)
-    ? `https://netcarportillosur.com/cotizacion/cotShownegocio.aspx?k=${encodeURIComponent(negocio)}&mt$opener=true`
+    ? `${urlFicha}?k=${encodeURIComponent(negocio)}&mt$opener=true`
     : urlConsulta;
 }
 
-export function BuscarNota({ db }: { db: SupabaseClient }) {
+export function BuscarNegocio() {
   const disparador = useRef<HTMLButtonElement>(null);
   const [abierto, setAbierto] = useState(false);
-  const [avisoCopia, setAvisoCopia] = useState("");
-  const busqueda = useRef<AbortController | null>(null);
-  const [numero, setNumero] = useState("");
-  const [estado, setEstado] = useState<"inicio" | "buscando" | "listo">("inicio");
-  const [resultados, setResultados] = useState<Venta[]>([]);
-  const [total, setTotal] = useState(0);
-  const [error, setError] = useState("");
-
-  useEffect(() => () => busqueda.current?.abort(), []);
 
   function cerrar() {
-    busqueda.current?.abort();
     setAbierto(false);
-    setEstado("inicio");
-    setError("");
-    setResultados([]);
-    setTotal(0);
-    setAvisoCopia("");
     disparador.current?.focus();
   }
 
-  async function copiarNegocio(negocio: string) {
-    try {
-      await navigator.clipboard.writeText(negocio);
-      setAvisoCopia(`Negocio ${negocio} copiado.`);
-    } catch {
-      setAvisoCopia(`Selecciona y copia este número: ${negocio}.`);
-    }
-  }
-
-  async function buscar(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const valor = numero.trim();
-    if (!/^\d{1,20}$/.test(valor) || /^0+$/.test(valor)) {
-      setError("Ingresa un número de nota de venta válido.");
-      return;
-    }
-    busqueda.current?.abort();
-    const solicitud = new AbortController();
-    busqueda.current = solicitud;
-    setEstado("buscando");
-    setResultados([]);
-    setTotal(0);
-    setError("");
-    setAvisoCopia("");
-    const { data, error: fallo } = await db.rpc("netcar_panel_ventas", { p_nota: valor }).abortSignal(solicitud.signal);
-    if (solicitud.signal.aborted) return;
-    if (fallo) {
-      setError("No se pudo consultar la nota. Vuelve a intentar.");
-      setEstado("inicio");
-      return;
-    }
-    const respuesta = data as Consulta;
-    setResultados(respuesta.filas);
-    setTotal(respuesta.resumen.documentos);
-    setEstado("listo");
-  }
-
   return <>
-    <button ref={disparador} className="buscar-flotante" type="button" aria-label="Buscar nota de venta"
-      aria-controls="nota-panel" aria-expanded={abierto} title="Buscar nota de venta"
+    <button ref={disparador} className="buscar-flotante" type="button" aria-label="Buscar negocio en NetCar"
+      aria-controls="nota-panel" aria-expanded={abierto} title="Buscar negocio en NetCar"
       onClick={() => abierto ? cerrar() : setAbierto(true)}><Search size={25} aria-hidden="true"/></button>
     {abierto && <section id="nota-panel" className="nota-panel" aria-labelledby="nota-titulo"
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
-      <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar nota de venta</h2>
+      <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio en NetCar</h2>
         <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
-      <p>Ingresa la nota de venta (NDV) o el número de negocio.</p>
-      <form className="nota-form" onSubmit={buscar}>
-        <label>Número<input autoFocus inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} placeholder="Ej. 169637" required value={numero}
-          onChange={(evento) => { setNumero(evento.target.value); setError(""); }} /></label>
-        <button className="primary" disabled={estado === "buscando"}>{estado === "buscando" ? "Buscando…" : "Buscar"}</button>
+      <form className="nota-form" action={urlFicha} method="get" target="_blank" rel="noopener noreferrer">
+        <label>Número de negocio<input autoFocus name="k" inputMode="numeric" pattern="0*[1-9][0-9]*" maxLength={18}
+          title="Ingresa un número de negocio mayor que cero" placeholder="Ej. 112098" required/></label>
+        <input type="hidden" name="mt$opener" value="true"/>
+        <button className="primary">Abrir en NetCar <ExternalLink size={14} aria-hidden="true"/></button>
       </form>
-      {error && <p className="ventas-error" role="alert">{error}</p>}
-      {estado === "listo" && (resultados.length ? <>
-        <p role="status">{total === resultados.length ? total === 1 ? "1 documento encontrado" : `${entero.format(total)} documentos encontrados` : `Primeros ${resultados.length} de ${entero.format(total)} documentos`}</p>
-        <ul className="nota-resultados">{resultados.map((fila) => <li key={`${fila.negocio}:${fila.dte}:${fila.folio}`}>
-          <div><a className="netcar-negocio" href={enlaceNegocio(fila.negocio)} target="_blank" rel="noopener noreferrer">Negocio {fila.negocio} <ExternalLink size={13} aria-hidden="true"/></a><small>{fila.nota ? `NDV ${fila.nota} · ` : ""}{fila.dte} {fila.folio} · {fecha(fila.fecha)}</small></div>
-          <button type="button" className="quiet copiar-negocio" aria-label={`Copiar número del negocio ${fila.negocio}`}
-            onClick={() => void copiarNegocio(fila.negocio)} title="Copiar número"><Copy size={14} aria-hidden="true"/></button>
-        </li>)}</ul>
-      </> : <p role="status">La última extracción no contiene esa nota o negocio. Puedes buscarlo directamente en Consulta 8B.</p>)}
-      {avisoCopia && <p className="nota-aviso" role="status">{avisoCopia}</p>}
-      <a className="nota-consulta" href={urlConsulta} target="_blank" rel="noopener noreferrer">Abrir Consulta 8B en NetCar <ExternalLink size={14} aria-hidden="true"/></a>
+      <a className="nota-consulta" href={urlConsulta} target="_blank" rel="noopener noreferrer">Abrir Consulta 8B <ExternalLink size={14} aria-hidden="true"/></a>
     </section>}
   </>;
 }
 
 export function VistaVentas({ db, ultimaCarga }: { db: SupabaseClient; ultimaCarga: string | null }) {
   const [filtros, setFiltros] = useState(limpia);
+  const [texto, setTexto] = useState("");
   const [pagina, setPagina] = useState(0);
   const [consulta, setConsulta] = useState<Consulta | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -132,6 +73,7 @@ export function VistaVentas({ db, ultimaCarga }: { db: SupabaseClient; ultimaCar
     setError(false);
     void (async () => {
       const { data, error: fallo } = await db.rpc("netcar_panel_ventas", {
+        p_busqueda: filtros.busqueda || null,
         p_desde: filtros.desde || null, p_hasta: filtros.hasta || null, p_sucursal: filtros.sucursal || null,
         p_marca: filtros.marca || null, p_dte: filtros.dte || null, p_signo: filtros.signo || null,
         p_pagina: pagina,
@@ -169,7 +111,19 @@ export function VistaVentas({ db, ultimaCarga }: { db: SupabaseClient; ultimaCar
 
   return <section className="ventas-vista" aria-label="Datos de ventas">
     <div className="panel filtros-ventas">
-      <div className="filtros-titulo"><h2>Filtros</h2><button type="button" className="quiet" onClick={() => { setFiltros(limpia); setPagina(0); }}>Limpiar</button></div>
+      <div className="filtros-titulo"><h2>Filtros</h2><button type="button" className="quiet" onClick={() => { setFiltros(limpia); setTexto(""); setPagina(0); }}>Limpiar</button></div>
+      <form className="buscar-base" onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        filtrar("busqueda", texto.trim());
+      }}>
+        <label>Buscar en la base<input type="search" name="busqueda" maxLength={100} value={texto}
+          placeholder="Negocio, NDV, folio, marca o modelo" onChange={event => {
+            const valor = event.target.value;
+            setTexto(valor);
+            if (!valor && filtros.busqueda) filtrar("busqueda", "");
+          }}/></label>
+        <button type="submit" className="primary"><Search size={16} aria-hidden="true"/> Buscar</button>
+      </form>
       <div className="filtros-grid">
         <label>Desde<input type="date" max={filtros.hasta || undefined} value={filtros.desde} onChange={e => filtrar("desde", e.target.value)}/></label>
         <label>Hasta<input type="date" min={filtros.desde || undefined} value={filtros.hasta} onChange={e => filtrar("hasta", e.target.value)}/></label>

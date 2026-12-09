@@ -3,7 +3,7 @@
 import { createClient, type Session } from "@supabase/supabase-js";
 import { ArrowDownToLine, CalendarClock, CircleCheck, Database, History, LoaderCircle, LogOut, RefreshCw, Workflow } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { BuscarNota, VistaVentas } from "./ventas";
+import { BuscarNegocio, VistaVentas } from "./ventas";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -147,7 +147,7 @@ export default function Panel() {
             <button type="button" aria-pressed={seccion === "ventas"} onClick={() => setSeccion("ventas")}>Ventas</button>
             <button type="button" aria-pressed={seccion === "actualizaciones"} onClick={() => setSeccion("actualizaciones")}>Actualizaciones</button>
           </nav>
-          <BuscarNota key={userId} db={db}/>
+          <BuscarNegocio key={userId}/>
           {running && <p className="progress" role="status"><span className="progress-dot" aria-hidden="true"/>{running.estado === "En cola" ? "Esperando ejecutor de GitHub" : running.estado === "Descargando" ? "Descargando el reporte de NetCar" : running.estado === "Validando" ? "Validando el reporte" : "Calculando y guardando en Supabase"}{running.run_id && <a href={`https://github.com/juanvera-eng/BASE-NETCAR-AUTO/actions/runs/${running.run_id}`} target="_blank" rel="noreferrer">Ver ejecución</a>}</p>}
           {seccion === "ventas" && <VistaVentas key={userId} db={db} ultimaCarga={success?.id ?? null}/>}
           <div hidden={seccion !== "actualizaciones"}>

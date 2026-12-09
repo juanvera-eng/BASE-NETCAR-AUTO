@@ -74,3 +74,9 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 
 .netcar-negocio{display:inline-flex;align-items:center;gap:4px;color:#126597;text-decoration:underline;text-underline-offset:3px;font-weight:700}
 .netcar-negocio:hover{color:#0c4669}
+
+.buscar-base{display:flex;align-items:flex-end;gap:8px;margin:12px 0 15px}
+.buscar-base label{margin:0;flex:1;min-width:0;max-width:430px}
+.buscar-base input{min-width:0;width:100%}
+.buscar-base button,.nota-form button{white-space:nowrap}
+@media(max-width:390px){.nota-form{display:grid}.nota-form button{justify-self:start}}
