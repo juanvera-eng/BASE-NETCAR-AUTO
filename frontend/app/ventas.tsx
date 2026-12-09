@@ -38,7 +38,7 @@ export function BuscarNegocio({ token }: { token?: string }) {
       onClick={() => abierto ? cerrar() : setAbierto(true)}><Search size={25} aria-hidden="true"/></button>
     {abierto && <section id="nota-panel" className="nota-panel" aria-labelledby="nota-titulo"
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
-      <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio en NetCar</h2>
+      <div className="nota-encabezado"><h2 id="nota-titulo"><span className="nota-icon"><FileSearch size={20} aria-hidden="true"/></span> Buscar negocio en NetCar</h2>
         <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
       {token ? <form className="nota-form" action={fichaNetCar} method="post" target="_blank" rel="noopener">
         <label>Número de negocio<input name="negocio" autoFocus inputMode="numeric" pattern="0*[1-9][0-9]*"
@@ -166,3 +166,4 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
     </div>}
   </section>;
 }
+
