@@ -37,4 +37,4 @@ def operacion(accion, **campos):
 
 
 if __name__ == "__main__":
-    print(operacion("revisar_programacion").get("id") or "")
+    print(operacion("pendiente").get("id") or "")
