@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, FileSearch, Search, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Copy, ExternalLink, FileSearch, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -22,14 +22,11 @@ const entero = new Intl.NumberFormat("es-CL");
 const monto = (valor: number | null) => valor === null ? "—" : moneda.format(valor);
 const fecha = (valor: string | null) => valor ? valor.split("-").reverse().join("/") : "—";
 const urlConsulta = "https://netcarportillosur.com/cotizacion/cotconsultanegocioventassindependencias.aspx";
-function urlNegocio(negocio: string) {
-  return /^\d+$/.test(negocio)
-    ? `https://netcarportillosur.com/cotizacion/cotShownegocio.aspx?k=${encodeURIComponent(negocio)}`
-    : urlConsulta;
-}
 
 export function BuscarNota({ db }: { db: SupabaseClient }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const disparador = useRef<HTMLButtonElement>(null);
+  const [abierto, setAbierto] = useState(false);
+  const [avisoCopia, setAvisoCopia] = useState("");
   const busqueda = useRef<AbortController | null>(null);
   const [numero, setNumero] = useState("");
   const [estado, setEstado] = useState<"inicio" | "buscando" | "listo">("inicio");
@@ -38,6 +35,26 @@ export function BuscarNota({ db }: { db: SupabaseClient }) {
   const [error, setError] = useState("");
 
   useEffect(() => () => busqueda.current?.abort(), []);
+
+  function cerrar() {
+    busqueda.current?.abort();
+    setAbierto(false);
+    setEstado("inicio");
+    setError("");
+    setResultados([]);
+    setTotal(0);
+    setAvisoCopia("");
+    disparador.current?.focus();
+  }
+
+  async function copiarNegocio(negocio: string) {
+    try {
+      await navigator.clipboard.writeText(negocio);
+      setAvisoCopia(`Negocio ${negocio} copiado.`);
+    } catch {
+      setAvisoCopia(`Selecciona y copia este número: ${negocio}.`);
+    }
+  }
 
   async function buscar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,6 +70,7 @@ export function BuscarNota({ db }: { db: SupabaseClient }) {
     setResultados([]);
     setTotal(0);
     setError("");
+    setAvisoCopia("");
     const { data, error: fallo } = await db.rpc("netcar_panel_ventas", { p_nota: valor }).abortSignal(solicitud.signal);
     if (solicitud.signal.aborted) return;
     if (fallo) {
@@ -67,17 +85,13 @@ export function BuscarNota({ db }: { db: SupabaseClient }) {
   }
 
   return <>
-    <button className="buscar-flotante" type="button" aria-label="Buscar nota de venta" aria-haspopup="dialog"
-      title="Buscar nota de venta" onClick={() => dialog.current?.showModal()}><Search size={25} aria-hidden="true"/></button>
-    <dialog ref={dialog} className="nota-dialog" aria-labelledby="nota-titulo" onClose={() => {
-      busqueda.current?.abort();
-      setEstado("inicio");
-      setError("");
-      setResultados([]);
-      setTotal(0);
-    }}>
+    <button ref={disparador} className="buscar-flotante" type="button" aria-label="Buscar nota de venta"
+      aria-controls="nota-panel" aria-expanded={abierto} title="Buscar nota de venta"
+      onClick={() => abierto ? cerrar() : setAbierto(true)}><Search size={25} aria-hidden="true"/></button>
+    {abierto && <section id="nota-panel" className="nota-panel" aria-labelledby="nota-titulo"
+      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
       <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar nota de venta</h2>
-        <button type="button" className="icono-boton" aria-label="Cerrar" onClick={() => dialog.current?.close()}><X size={20}/></button></div>
+        <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
       <p>Ingresa la nota de venta (NDV) o el número de negocio.</p>
       <form className="nota-form" onSubmit={buscar}>
         <label>Número<input autoFocus inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} placeholder="Ej. 169637" required value={numero}
@@ -86,14 +100,17 @@ export function BuscarNota({ db }: { db: SupabaseClient }) {
       </form>
       {error && <p className="ventas-error" role="alert">{error}</p>}
       {estado === "listo" && (resultados.length ? <>
-        <p role="status">{total === resultados.length ? `${entero.format(total)} documentos encontrados` : `Primeros ${resultados.length} de ${entero.format(total)} documentos`}</p>
+        <p role="status">{total === resultados.length ? total === 1 ? "1 documento encontrado" : `${entero.format(total)} documentos encontrados` : `Primeros ${resultados.length} de ${entero.format(total)} documentos`}</p>
         <ul className="nota-resultados">{resultados.map((fila) => <li key={`${fila.negocio}:${fila.dte}:${fila.folio}`}>
           <div><strong>Negocio {fila.negocio}</strong><small>{fila.nota ? `NDV ${fila.nota} · ` : ""}{fila.dte} {fila.folio} · {fecha(fila.fecha)}</small></div>
-          <a href={urlNegocio(fila.negocio)} target="_blank" rel="noopener noreferrer">Abrir en NetCar <ExternalLink size={14} aria-hidden="true"/></a>
+          <button type="button" className="quiet copiar-negocio" aria-label={`Copiar número del negocio ${fila.negocio}`}
+            onClick={() => void copiarNegocio(fila.negocio)}><Copy size={14} aria-hidden="true"/> Copiar número</button>
         </li>)}</ul>
       </> : <p role="status">La última extracción no contiene esa nota o negocio. Puedes buscarlo directamente en Consulta 8B.</p>)}
+      {avisoCopia && <p className="nota-aviso" role="status">{avisoCopia}</p>}
+      {!!resultados.length && <p className="nota-aviso">Pega el número en Consulta 8B para abrir la ficha desde NetCar.</p>}
       <a className="nota-consulta" href={urlConsulta} target="_blank" rel="noopener noreferrer">Abrir Consulta 8B en NetCar <ExternalLink size={14} aria-hidden="true"/></a>
-    </dialog>
+    </section>}
   </>;
 }
 
@@ -179,7 +196,7 @@ export function VistaVentas({ db, ultimaCarga }: { db: SupabaseClient; ultimaCar
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Detalle de ventas con desplazamiento horizontal">
             <table><thead><tr><th>Fecha DTE</th><th>Negocio / NDV</th><th>Documento</th><th>Vehículo</th><th>Sucursal</th><th>Venta neta</th><th>MG1</th><th>MG2</th><th>MG3</th></tr></thead>
               <tbody>{(consulta?.filas ?? []).map(f => <tr key={`${f.negocio}:${f.dte}:${f.folio}`}>
-                <td>{fecha(f.fecha)}</td><td><a href={urlNegocio(f.negocio)} target="_blank" rel="noopener noreferrer">{f.negocio}</a><small>{f.nota ? `NDV ${f.nota}` : "Sin NDV"}</small></td>
+                <td>{fecha(f.fecha)}</td><td><strong>{f.negocio}</strong><small>{f.nota ? `NDV ${f.nota}` : "Sin NDV"}</small></td>
                 <td>{f.dte}<small>{f.folio}</small></td><td>{f.marca ?? "—"}<small>{f.modelo}</small></td><td>{f.sucursal ?? "—"}</td>
                 {[f.venta, f.mg1, f.mg2, f.mg3].map((v, i) => <td key={i} className={`numero ${(v ?? 0) < 0 ? "margen-negativo" : ""}`}>{monto(v)}</td>)}
               </tr>)}</tbody>
