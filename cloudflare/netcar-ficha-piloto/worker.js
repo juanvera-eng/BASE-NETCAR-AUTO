@@ -12,7 +12,23 @@ const headers = {
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow, noarchive",
 };
-const error = (mensaje, status) => new Response(mensaje, { status, headers });
+const error = (mensaje, status) => new Response(`<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Base NetCar Auto</title>
+<style>
+body{margin:0;padding:32px 16px;background:#f1f5fa;color:#17263c;font:16px system-ui,sans-serif}
+main{box-sizing:border-box;max-width:520px;margin:8vh auto;padding:24px;background:#fff;border:1px solid #d4deeb;border-radius:12px}
+h1{font-size:1.35rem;margin:0 0 10px}p{line-height:1.5;margin:0 0 20px}
+a{display:inline-block;background:#146999;color:#fff;padding:10px 14px;border-radius:7px;text-decoration:none;font-weight:650}
+</style></head><body><main><h1>No se pudo abrir la ficha</h1>
+<p>${mensaje}</p><a href="${app}/?piloto=1">Volver a Base NetCar Auto</a></main></body></html>`, {
+  status, headers: {
+    ...headers,
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  },
+});
 
 export default {
   async fetch(request) {
