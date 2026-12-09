@@ -71,3 +71,6 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 @media(max-width:980px){.filtros-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.filtros-grid,.ventas-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ventas-grafico li{gap:7px;grid-template-columns:minmax(65px,95px) 1fr auto}.ventas-grafico li>strong{font-size:.75rem}.ventas-kpis article{padding:13px}.buscar-flotante{right:15px;bottom:15px}.nota-panel{right:15px;bottom:83px;width:min(400px,calc(100vw - 30px));max-height:min(390px,calc(100dvh - 100px))}main{padding-bottom:88px}}
 
+
+.netcar-negocio{display:inline-flex;align-items:center;gap:4px;color:#126597;text-decoration:underline;text-underline-offset:3px;font-weight:700}
+.netcar-negocio:hover{color:#0c4669}
