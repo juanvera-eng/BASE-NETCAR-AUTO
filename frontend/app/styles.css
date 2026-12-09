@@ -82,14 +82,3 @@ select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid
 @media(max-width:390px){.nota-form{display:grid}.nota-form button{justify-self:start}}
 
 .nota-credito{display:flex;flex-wrap:wrap;gap:2px 9px;border-top:1px solid var(--border);padding-top:9px;color:var(--muted);font-size:.73rem;line-height:1.45}
-
-.ficha-resultado{list-style:none;margin:8px 0 12px;padding:0;display:grid;gap:8px}
-.ficha-resultado li{padding:10px;border:1px solid var(--border);border-radius:8px}
-.ficha-resultado small{display:block;color:var(--muted);margin-top:3px}
-.ficha-resultado dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px;margin:8px 0 0}
-.ficha-resultado dt{color:var(--muted);font-size:.75rem}
-.ficha-resultado dd{margin:0;font-size:.9rem;font-variant-numeric:tabular-nums}
-.ficha-enlaces{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;font-size:.83rem;margin:10px 0 12px}
-.ficha-enlaces a{display:inline-flex;align-items:center;gap:4px;color:var(--blue)}
-.netcar-negocio.negocio-movil{display:none}
-@media(max-width:740px){.netcar-negocio.negocio-movil{display:inline-flex;border:0;padding:0;background:transparent}.netcar-negocio.negocio-escritorio{display:none}}

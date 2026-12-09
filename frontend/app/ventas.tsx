@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, FileSearch, Search, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Venta = {
@@ -31,51 +31,12 @@ function enlaceNegocio(negocio: string) {
     : urlConsulta;
 }
 
-type SeleccionNegocio = { numero: string };
-
-export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion: SeleccionNegocio | null }) {
+export function BuscarNegocio() {
   const disparador = useRef<HTMLButtonElement>(null);
-  const solicitud = useRef<AbortController | null>(null);
   const [abierto, setAbierto] = useState(false);
-  const [numero, setNumero] = useState("");
-  const [consultado, setConsultado] = useState("");
-  const [filas, setFilas] = useState<Venta[]>([]);
-  const [estado, setEstado] = useState<"inicial" | "cargando" | "listo" | "error">("inicial");
-
-  useEffect(() => () => solicitud.current?.abort(), []);
-
-  const consultar = useCallback(async (valor: string) => {
-    const negocio = valor.trim().replace(/^0+/, "");
-    if (!/^\d{1,18}$/.test(negocio)) return;
-    solicitud.current?.abort();
-    const actual = new AbortController();
-    solicitud.current = actual;
-    setConsultado(negocio);
-    setFilas([]);
-    setEstado("cargando");
-    try {
-      const { data, error } = await db.rpc("netcar_panel_ventas", { p_busqueda: negocio, p_nota: negocio })
-        .abortSignal(actual.signal);
-      if (actual.signal.aborted) return;
-      if (error) throw error;
-      setFilas((data as Consulta).filas.filter(fila => fila.negocio.replace(/^0+/, "") === negocio));
-      setEstado("listo");
-    } catch {
-      if (!actual.signal.aborted) setEstado("error");
-    }
-  }, [db]);
-
-  useEffect(() => {
-    if (!seleccion) return;
-    setNumero(seleccion.numero);
-    setAbierto(true);
-    void consultar(seleccion.numero);
-  }, [seleccion, consultar]);
 
   function cerrar() {
-    solicitud.current?.abort();
     setAbierto(false);
-    if (estado === "cargando") setEstado("inicial");
     disparador.current?.focus();
   }
 
@@ -85,40 +46,20 @@ export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion
       onClick={() => abierto ? cerrar() : setAbierto(true)}><Search size={25} aria-hidden="true"/></button>
     {abierto && <section id="nota-panel" className="nota-panel" aria-labelledby="nota-titulo"
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
-      <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio</h2>
+      <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio en NetCar</h2>
         <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
-      <form className="nota-form" onSubmit={event => { event.preventDefault(); void consultar(numero); }}>
-        <label>Número de negocio<input autoFocus inputMode="numeric" pattern="0*[1-9][0-9]*" maxLength={18}
-          title="Ingresa un número de negocio mayor que cero" placeholder="Ej. 112098" value={numero} required
-          onChange={event => {
-            solicitud.current?.abort();
-            setNumero(event.target.value);
-            setEstado("inicial");
-            setConsultado("");
-            setFilas([]);
-          }}/></label>
-        <button className="primary" disabled={estado === "cargando"}>{estado === "cargando" ? "Consultando…" : "Ver negocio"}</button>
+      <form className="nota-form" action={urlFicha} method="get" target="_blank" rel="noopener noreferrer">
+        <label>Número de negocio<input autoFocus name="k" inputMode="numeric" pattern="0*[1-9][0-9]*" maxLength={18}
+          title="Ingresa un número de negocio mayor que cero" placeholder="Ej. 112098" required/></label>
+        <input type="hidden" name="mt$opener" value="true"/>
+        <button className="primary">Abrir en NetCar <ExternalLink size={14} aria-hidden="true"/></button>
       </form>
-      {estado === "error" && <p className="ventas-error" role="alert">No se pudo consultar la base. Intenta nuevamente.</p>}
-      {estado === "listo" && (filas.length ? <ul className="ficha-resultado" aria-label={`Documentos del negocio ${consultado}`}>
-        {filas.map(fila => <li key={`${fila.dte}:${fila.folio}`}>
-          <strong>{[fila.marca, fila.modelo].filter(Boolean).join(" ") || `Negocio ${consultado}`}</strong>
-          <small>{fila.dte} {fila.folio} · {fecha(fila.fecha)}{fila.sucursal ? ` · ${fila.sucursal}` : ""}</small>
-          <dl>{[["Venta neta", fila.venta], ["MG1", fila.mg1], ["MG2", fila.mg2], ["MG3", fila.mg3]].map(([etiqueta, valor]) =>
-            <div key={etiqueta}><dt>{etiqueta}</dt><dd>{monto(valor as number | null)}</dd></div>
-          )}</dl>
-        </li>)}
-      </ul> : <p className="nota-aviso" role="status">El negocio {consultado} no está en la última extracción.</p>)}
-      {consultado && <div className="ficha-enlaces">
-        <a className="netcar-negocio" href={enlaceNegocio(consultado)} target="_blank" rel="noopener noreferrer">Abrir en NetCar <ExternalLink size={14} aria-hidden="true"/></a>
-        <a href={urlConsulta} target="_blank" rel="noopener noreferrer">Consulta 8B <ExternalLink size={13} aria-hidden="true"/></a>
-      </div>}
       <p className="nota-credito"><span>® Marca registrada</span><span>Pablo Martínez · Jefe de Control de Negocios</span></p>
     </section>}
   </>;
 }
 
-export function VistaVentas({ db, ultimaCarga, verNegocio }: { db: SupabaseClient; ultimaCarga: string | null; verNegocio: (numero: string) => void }) {
+export function VistaVentas({ db, ultimaCarga }: { db: SupabaseClient; ultimaCarga: string | null }) {
   const [filtros, setFiltros] = useState(limpia);
   const [texto, setTexto] = useState("");
   const [pagina, setPagina] = useState(0);
@@ -214,7 +155,7 @@ export function VistaVentas({ db, ultimaCarga, verNegocio }: { db: SupabaseClien
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Detalle de ventas con desplazamiento horizontal">
             <table><thead><tr><th>Fecha DTE</th><th>Negocio / NDV</th><th>Documento</th><th>Vehículo</th><th>Sucursal</th><th>Venta neta</th><th>MG1</th><th>MG2</th><th>MG3</th></tr></thead>
               <tbody>{(consulta?.filas ?? []).map(f => <tr key={`${f.negocio}:${f.dte}:${f.folio}`}>
-                <td>{fecha(f.fecha)}</td><td><button type="button" className="netcar-negocio negocio-movil" onClick={() => verNegocio(f.negocio)} aria-label={`Ver negocio ${f.negocio} en el panel`}>{f.negocio}</button><a className="netcar-negocio negocio-escritorio" href={enlaceNegocio(f.negocio)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir negocio ${f.negocio} en NetCar`}>{f.negocio}</a><small>{f.nota ? `NDV ${f.nota}` : "Sin NDV"}</small></td>
+                <td>{fecha(f.fecha)}</td><td><a className="netcar-negocio" href={enlaceNegocio(f.negocio)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir negocio ${f.negocio} en NetCar`}>{f.negocio}</a><small>{f.nota ? `NDV ${f.nota}` : "Sin NDV"}</small></td>
                 <td>{f.dte}<small>{f.folio}</small></td><td>{f.marca ?? "—"}<small>{f.modelo}</small></td><td>{f.sucursal ?? "—"}</td>
                 {[f.venta, f.mg1, f.mg2, f.mg3].map((v, i) => <td key={i} className={`numero ${(v ?? 0) < 0 ? "margen-negativo" : ""}`}>{monto(v)}</td>)}
               </tr>)}</tbody>
