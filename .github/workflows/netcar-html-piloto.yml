@@ -7,7 +7,7 @@ permissions:
   id-token: write
 jobs:
   validar:
-    if: github.event.head_commit.message == 'Probar HTML de NetCar con Cloudflare Browser Run'
+    if: github.event.head_commit.message == 'Validar conexión y panel HTML de NetCar'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -21,7 +21,7 @@ jobs:
           import os
           from urllib.parse import urlencode
           from urllib.request import Request, urlopen
-          from urllib.error import HTTPError
+          from urllib.error import HTTPError, URLError
           uri=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
           autenticacion=Request(uri+("&" if "?" in uri else "?")+urlencode({"audience":"netcar-visor-piloto-html"}),
               headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
@@ -31,6 +31,17 @@ jobs:
           clave=os.environ["PILOTO_NETCAR_CLAVE"]
           if not usuario or not clave:
               raise SystemExit("La cuenta de integración no está configurada.")
+          import socket
+          host="netcar-visor-piloto.portillosur-netcar.workers.dev"
+          try:
+              socket.getaddrinfo(host,443)
+              print("DNS del piloto disponible.",flush=True)
+              with urlopen("https://"+host+"/",timeout=12) as publico:
+                  print(f"Puerta del piloto: HTTP {publico.status}",flush=True)
+          except HTTPError as publico:
+              print(f"Puerta del piloto: HTTP {publico.code}",flush=True)
+          except (URLError, OSError) as e:
+              raise SystemExit(f"No se alcanzó el piloto: {getattr(e, 'reason', e)}") from None
           completas=True
           for negocio in ["169637","112098"]:
               request=Request("https://netcar-visor-piloto.portillosur-netcar.workers.dev/prueba",
@@ -46,6 +57,9 @@ jobs:
                   completas &= resultado.get("ok") is True
               except HTTPError as error:
                   print(f"Negocio {negocio}: el Worker respondió HTTP {error.code}.",flush=True)
+                  completas=False
+              except URLError as error:
+                  print(f"Negocio {negocio}: conexión no disponible ({error.reason}).",flush=True)
                   completas=False
               except Exception as error:
                   print(f"Negocio {negocio}: {type(error).__name__}.",flush=True)
