@@ -35,13 +35,17 @@ export default {
       respuesta = await fetch(backend, {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "X-Negocio": negocio },
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(25000),
       });
     } catch {
       return error("No se pudo conectar con NetCar.", 502);
     }
 
+    if (respuesta.status >= 300 && respuesta.status < 400) {
+      await respuesta.body?.cancel();
+      return error("Respuesta inesperada del servicio de acceso.", 502);
+    }
     if (!respuesta.ok) {
       const mensajes = {
         401: "Tu sesión venció. Vuelve a abrir la prueba desde Base NetCar Auto.",
