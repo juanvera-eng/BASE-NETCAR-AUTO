@@ -1,7 +1,7 @@
 name: NetCar 8B · Actualizar ventas
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "0 9,12 * * *"
       timezone: "America/Santiago"
     - cron: "3-58/5 * * * *"
   push:
