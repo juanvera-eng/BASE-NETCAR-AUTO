@@ -1,0 +1,47 @@
+name: Verificar visor HTTPS NetCar
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/netcar-visor-verificar.yml"]
+permissions:
+  id-token: write
+jobs:
+  verificar:
+    if: github.event.head_commit.message == 'Validar visor HTTPS con la cuenta de integración NetCar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      NETCAR_USUARIO: ${{ secrets.NETCAR_USUARIO }}
+      NETCAR_CLAVE: ${{ secrets.NETCAR_CLAVE }}
+    steps:
+      - name: Aprovisionar Vault y comprobar los dos negocios
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from urllib.error import HTTPError
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+          usuario=os.environ["NETCAR_USUARIO"]
+          clave=os.environ["NETCAR_CLAVE"]
+          if not usuario or not clave:
+              raise SystemExit("Falta la cuenta de integración NetCar")
+          url=os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          req=Request(url+("&" if "?" in url else "?")+urlencode({"audience":"netcar-visor-aprovisionar"}),
+              headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+          with urlopen(req,timeout=10) as respuesta:
+              jwt=json.load(respuesta)["value"]
+          ok=True
+          for negocio in ("169637","112098"):
+              req=Request("https://omgcjfloowvgakwhiknx.supabase.co/functions/v1/netcar-visor",
+                  data=json.dumps({"usuario":usuario,"clave":clave,"negocio":negocio}).encode(),
+                  headers={"Authorization":"Bearer "+jwt,"Content-Type":"application/json"})
+              try:
+                  with urlopen(req,timeout=34) as respuesta:
+                      resultado=json.load(respuesta)
+                  print(json.dumps(resultado),flush=True)
+                  ok &= resultado.get("ok") is True
+              except HTTPError as error:
+                  print(f"Visor: HTTP {error.code}",flush=True)
+                  ok=False
+          raise SystemExit(0 if ok else 1)
+          PY
