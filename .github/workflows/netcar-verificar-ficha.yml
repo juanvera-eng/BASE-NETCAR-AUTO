@@ -7,7 +7,7 @@ permissions:
   id-token: write
 jobs:
   probar:
-    if: github.event.head_commit.message == 'Verificar la ficha completa de NetCar en lectura'
+    if: github.event.head_commit.message == 'Verificar fichas NetCar con estructura HTML antigua'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
