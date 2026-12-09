@@ -29,12 +29,14 @@ async function identifyRunner(token: string) {
   const { payload: p } = await jwtVerify(token, keys, {
     issuer, audience, algorithms: ["RS256"], requiredClaims: ["exp", "iat", "run_id"],
   });
+  const ficha = p.workflow_ref === `${repo}/.github/workflows/netcar-ficha.yml@refs/heads/main`;
   if (p.repository_id !== "1486325251" || p.repository_owner_id !== "349854161" ||
       p.ref !== "refs/heads/main" ||
-      p.workflow_ref !== `${repo}/.github/workflows/netcar-8b.yml@refs/heads/main` ||
+      (!ficha && p.workflow_ref !== `${repo}/.github/workflows/netcar-8b.yml@refs/heads/main`) ||
+      (ficha && p.event_name !== "workflow_dispatch") ||
       (p.event_name !== "schedule" && p.event_name !== "workflow_dispatch" && p.event_name !== "push") ||
       typeof p.run_id !== "string" || !runId.test(p.run_id)) return null;
-  return { runId: p.run_id, origen: p.event_name === "workflow_dispatch" ? "Manual" : "Programada", diagnostico: p.event_name === "push" };
+  return { ficha, runId: p.run_id, origen: p.event_name === "workflow_dispatch" ? "Manual" : "Programada", diagnostico: p.event_name === "push" };
 }
 
 async function githubAppToken() {
@@ -68,11 +70,32 @@ Deno.serve(async (req) => {
     return data;
   };
 
+  const fichaRpc = async (accion: string, parametros: Record<string, unknown>) => {
+    const { data, error } = await admin.rpc("netcar_control_ficha", { p_accion: accion, ...parametros });
+    if (error) throw new Error("No se pudo consultar el estado de la ficha.");
+    return data;
+  };
+
   try {
     if (fromGithub(token)) {
       const runner = await identifyRunner(token).catch(() => null);
       if (!runner) return json({ error: "Identidad de workflow no autorizada." }, 401);
       const body = await req.json();
+      if (runner.ficha) {
+        const { accion, id, run_id, ficha } = body;
+        if (!["ficha_iniciar", "ficha_terminar", "ficha_error"].includes(accion) ||
+            typeof id !== "string" || !uid.test(id) || run_id !== runner.runId) {
+          return json({ error: "Solicitud de ficha inválida." }, 400);
+        }
+        const campos = new Set(["precio_final", "total_cliente", "base_neta", "costo_neto", "margen_vehiculo", "comision", "margen_empresa", "otros"]);
+        if (accion === "ficha_terminar" && (!ficha || typeof ficha !== "object" ||
+          !("precio_final" in ficha || "base_neta" in ficha || "margen_empresa" in ficha) ||
+          Object.entries(ficha).some(([k, v]) => !campos.has(k) || typeof v !== "number" ||
+            !Number.isSafeInteger(v) || Math.abs(v) > 999999999999999))) {
+          return json({ error: "Ficha inválida." }, 400);
+        }
+        return json(await fichaRpc(accion, { p_id: id, p_run_id: runner.runId, p_ficha: ficha ?? null }));
+      }
       const { accion, id, run_id, periodo, fase, filas, negocios } = body;
       if (!actions.has(accion) || run_id !== runner.runId ||
           (!["programar", "pendiente"].includes(accion) && (typeof id !== "string" || !uid.test(id))) ||
@@ -95,7 +118,45 @@ Deno.serve(async (req) => {
 
     const { data, error } = await admin.auth.getUser(token);
     if (error || !data.user) return json({ error: "Sesión inválida." }, 401);
-    if (data.user.app_metadata.netcar_rol !== "operador") return json({ error: "Permiso de operador requerido." }, 403);
+    const rol = data.user.app_metadata.netcar_rol;
+    const body = await req.json().catch(() => ({}));
+    if (body?.accion === "consultar_ficha" || body?.accion === "estado_ficha") {
+      if (rol !== "operador" && rol !== "lector") return json({ error: "Permiso de lectura requerido." }, 403);
+      const usuario = data.user.id;
+      if (body.accion === "estado_ficha") {
+        if (typeof body.id !== "string" || !uid.test(body.id)) return json({ error: "Consulta inválida." }, 400);
+        const respuesta = await fichaRpc("estado", { p_id: body.id, p_usuario: usuario });
+        return respuesta.ok ? json(respuesta) : json({ error: "Consulta no encontrada." }, 404);
+      }
+      if (env("NETCAR_RUN_ENABLED") === "false") return json({ error: "La consulta de NetCar está pausada." }, 503);
+      const negocio = body.negocio;
+      if (typeof negocio !== "string" || !/^[1-9]\d{0,11}$/.test(negocio)) {
+        return json({ error: "Número de negocio inválido." }, 400);
+      }
+      const tokenFicha = env("NETCAR_GITHUB_ACTIONS_TOKEN").trim() || await githubAppToken();
+      const pedido = await fichaRpc("solicitar", { p_negocio: negocio, p_usuario: usuario });
+      if (pedido.limite) return json({ error: "Hay varias consultas activas. Intenta en un momento." }, 429);
+      if (!pedido.ok) return json({ error: "No se pudo crear la consulta." }, 500);
+      if (pedido.nueva) {
+        let despacho: Response;
+        try {
+          despacho = await fetch(`${github}/repos/${repo}/actions/workflows/netcar-ficha.yml/dispatches`, {
+            method: "POST", signal: AbortSignal.timeout(8000),
+            headers: { Authorization: `Bearer ${tokenFicha}`, Accept: "application/vnd.github+json",
+              "Content-Type": "application/json", "X-GitHub-Api-Version": "2026-03-10" },
+            body: JSON.stringify({ ref: "main", inputs: { solicitud_id: pedido.id } }),
+          });
+        } catch {
+          return json(pedido, 202);
+        }
+        if (!despacho.ok) {
+          await fichaRpc("rechazar", { p_id: pedido.id, p_usuario: usuario });
+          return json({ error: "GitHub no aceptó la consulta de NetCar." }, 502);
+        }
+      }
+      return json(pedido, 202);
+    }
+    if (rol !== "operador") return json({ error: "Permiso de operador requerido." }, 403);
     if (env("NETCAR_RUN_ENABLED") === "false") return json({ error: "El workflow está pausado." }, 503);
     const job = await rpc("solicitar", null);
     if (!job.creada) return json(job, 202);
