@@ -52,9 +52,18 @@ async def consultar(negocio):
             await page.locator("#Password").fill(os.environ["NETCAR_CLAVE"], timeout=10000)
             await page.locator("#btn_login").click(timeout=10000)
             await page.locator("#Password").wait_for(state="hidden", timeout=30000)
-            page, _ = await abrir_programa_8b(context, page, timeout_ms=30000)
+            print("Sesión NetCar iniciada.", flush=True)
+            page, formulario = await abrir_programa_8b(context, page, timeout_ms=35000)
+            print("Consulta 8B habilitada.", flush=True)
+            if os.getenv("GITHUB_EVENT_NAME") == "push":
+                controles = await formulario.locator("input").evaluate_all(
+                    """els => els.filter(e=>e.getClientRects().length && e.type==='text')
+                    .map(e=>[e.id,e.name,e.getAttribute('aria-label')]).slice(0,30)"""
+                )
+                print(f"Identificadores de campos 8B: {controles}", flush=True)
             uri = urljoin(BASE, "cotizacion/cotShownegocio.aspx") + "?" + urlencode({"k": negocio, "mt$opener": "true"})
             response = await page.goto(uri, wait_until="domcontentloaded", timeout=25000)
+            print(f"Respuesta de la ficha: HTTP {response.status if response else 0}.", flush=True)
             if response is None or response.status >= 400 or urlsplit(page.url).path.lower() != "/cotizacion/cotshownegocio.aspx":
                 raise RuntimeError("La ficha de NetCar no respondió correctamente")
             filas = await page.locator("tr").evaluate_all(
@@ -62,6 +71,7 @@ async def consultar(negocio):
                  .filter(row=>row.length>1)"""
             )
             resultado = partidas(filas)
+            print(f"Partidas identificadas: {sorted(resultado)}.", flush=True)
             if not ({"base_neta", "margen_empresa"} & resultado.keys()):
                 raise RuntimeError("No se identificó el resumen comercial de la ficha")
             return resultado
@@ -91,5 +101,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        raise SystemExit("No se pudo leer la ficha autenticada de NetCar.") from None
+    except Exception as error:
+        raise SystemExit(f"No se pudo leer la ficha autenticada de NetCar ({type(error).__name__}).") from None
