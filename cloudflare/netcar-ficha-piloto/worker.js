@@ -17,8 +17,13 @@ const error = (mensaje, status) => new Response(mensaje, { status, headers });
 export default {
   async fetch(request) {
     if (new URL(request.url).pathname !== "/ficha") return error("Ruta no disponible.", 404);
-    if (request.method !== "POST") return error("Abre la prueba desde Base NetCar Auto.", 405);
-    if (request.headers.get("Origin") !== app) return error("Abre la prueba desde Base NetCar Auto.", 403);
+    if (request.method === "GET") return new Response(null, {
+      status: 303, headers: { ...headers, Location: app + "/?piloto=1" },
+    });
+    if (request.method !== "POST") return error("Método inválido.", 405);
+    const origen = request.headers.get("Origin");
+    // El formulario de Pages usa no-referrer. La sesión y el usuario se verifican en Supabase.
+    if (origen !== app && origen !== "null") return error("Origen de la solicitud no admitido.", 403);
     if (!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded")) {
       return error("Solicitud inválida.", 415);
     }
