@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, FileSearch, LoaderCircle, Search, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, FileSearch, Search, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Venta = {
@@ -21,61 +21,17 @@ const moneda = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CL
 const entero = new Intl.NumberFormat("es-CL");
 const monto = (valor: number | null) => valor === null ? "—" : moneda.format(valor);
 const fecha = (valor: string | null) => valor ? valor.split("-").reverse().join("/") : "—";
-type Seleccion = { numero: string };
-type VistaFicha = "negocio" | "completa";
-type PanelNegocio = { negocio: string; vista: VistaFicha; html: string };
+const fichaNetCar = "https://netcarportillosur.com/cotizacion/cotShownegocio.aspx";
 
-export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion: Seleccion | null }) {
+function enlaceNetCar(numero: string) {
+  return fichaNetCar + "?" + new URLSearchParams({ k: numero, "mt$opener": "true" });
+}
+
+export function BuscarNegocio() {
   const disparador = useRef<HTMLButtonElement>(null);
-  const solicitud = useRef<AbortController | null>(null);
   const [abierto, setAbierto] = useState(false);
-  const [numero, setNumero] = useState("");
-  const [vista, setVista] = useState<VistaFicha>("completa");
-  const [panel, setPanel] = useState<PanelNegocio | null>(null);
-  const [buscando, setBuscando] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => () => solicitud.current?.abort(), []);
-
-  const consultar = useCallback(async (valor: string, modo: VistaFicha) => {
-    const negocio = valor.trim().replace(/^0+/, "");
-    if (!/^[1-9]\d{0,17}$/.test(negocio)) {
-      setError("Ingresa un número de negocio válido.");
-      return;
-    }
-    solicitud.current?.abort();
-    const control = new AbortController();
-    solicitud.current = control;
-    setVista(modo);
-    setPanel(null);
-    setError("");
-    setBuscando(true);
-    try {
-      const { data, error } = await db.functions.invoke("netcar-visor", { body: { negocio, vista: modo }, signal: control.signal });
-      if (control.signal.aborted) return;
-      if (error || typeof data?.html !== "string" || data.negocio !== negocio || data.vista !== modo) {
-        const detalles = error?.context instanceof Response ? await error.context.json().catch(() => null) : null;
-        if (!control.signal.aborted) setError(detalles?.error || "No se pudo abrir la ficha.");
-        return;
-      }
-      setPanel(data as PanelNegocio);
-    } catch {
-      if (!control.signal.aborted) setError("No se pudo conectar con el visor. Intenta nuevamente.");
-    } finally {
-      if (!control.signal.aborted) setBuscando(false);
-    }
-  }, [db]);
-
-  useEffect(() => {
-    if (!seleccion) return;
-    setNumero(seleccion.numero);
-    setAbierto(true);
-    void consultar(seleccion.numero, "completa");
-  }, [seleccion, consultar]);
 
   function cerrar() {
-    solicitud.current?.abort();
-    setBuscando(false);
     setAbierto(false);
     disparador.current?.focus();
   }
@@ -84,37 +40,22 @@ export function BuscarNegocio({ db, seleccion }: { db: SupabaseClient; seleccion
     <button ref={disparador} className="buscar-flotante" type="button" aria-label="Buscar negocio en NetCar"
       aria-controls="nota-panel" aria-expanded={abierto} title="Buscar negocio en NetCar"
       onClick={() => abierto ? cerrar() : setAbierto(true)}><Search size={25} aria-hidden="true"/></button>
-    {abierto && <section id="nota-panel" className={`nota-panel${panel || buscando ? " visor-ampliado" : ""}${(panel || buscando) && vista === "completa" ? " visor-completo" : ""}`} aria-labelledby="nota-titulo"
+    {abierto && <section id="nota-panel" className="nota-panel" aria-labelledby="nota-titulo"
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); cerrar(); } }}>
       <div className="nota-encabezado"><h2 id="nota-titulo"><FileSearch size={22} aria-hidden="true"/> Buscar negocio en NetCar</h2>
         <button type="button" className="icono-boton" aria-label="Cerrar" onClick={cerrar}><X size={20}/></button></div>
-      <form className="nota-form" onSubmit={event => { event.preventDefault(); void consultar(numero, vista); }}>
-        <label>Número de negocio<input autoFocus inputMode="numeric" pattern="0*[1-9][0-9]*" maxLength={18} placeholder="Ej. 112098"
-          value={numero} onChange={event => setNumero(event.target.value)} required/></label>
-        <button className="primary" disabled={buscando}>{buscando && <span className="visor-giro"><LoaderCircle size={16} aria-hidden="true"/></span>}{buscando ? "Consultando…" : "Ver negocio"}</button>
+      <form className="nota-form" action={fichaNetCar} method="get" target="_blank" rel="noopener">
+        <label>Número de negocio<input name="k" autoFocus inputMode="numeric" pattern="[1-9][0-9]*" maxLength={18}
+          placeholder="Ej. 112098" required/></label>
+        <input type="hidden" name="mt$opener" value="true"/>
+        <button className="primary">Abrir en NetCar</button>
       </form>
-      <div className="visor-modos" aria-label="Vista de la ficha">
-        {(["completa", "negocio"] as const).map(modo =>
-          <button key={modo} type="button" className="quiet" aria-pressed={vista === modo} disabled={buscando}
-            onClick={() => {
-              if (panel && modo !== vista) void consultar(panel.negocio, modo);
-              else setVista(modo);
-            }}>{modo === "completa" ? "Ficha completa" : "Solo Negocio"}</button>
-        )}
-      </div>
-      {vista === "completa" && <p className="visor-aviso">Modo lectura · Se ocultan campos de identificación y contacto.</p>}
-      {buscando && <p className="visor-aviso" role="status">Consultando en NetCar…</p>}
-      {error && <p className="ventas-error visor-aviso" role="alert">{error}</p>}
-      {panel && <div className="visor-ficha">
-        <h3>{panel.vista === "completa" ? "Ficha completa" : "Negocio"} · {panel.negocio}</h3>
-        <iframe title={`${panel.vista === "completa" ? "Ficha completa" : "Sección Negocio"} de NetCar para ${panel.negocio}`} srcDoc={panel.html} sandbox="" referrerPolicy="no-referrer"/>
-      </div>}
       <p className="nota-credito"><span>® Marca registrada</span><span>Pablo Martínez · Jefe de Control de Negocios</span></p>
     </section>}
   </>;
 }
 
-export function VistaVentas({ db, ultimaCarga, verNegocio }: { db: SupabaseClient; ultimaCarga: string | null; verNegocio: (numero: string) => void }) {
+export function VistaVentas({ db, ultimaCarga }: { db: SupabaseClient; ultimaCarga: string | null }) {
   const [filtros, setFiltros] = useState(limpia);
   const [texto, setTexto] = useState("");
   const [pagina, setPagina] = useState(0);
@@ -210,7 +151,7 @@ export function VistaVentas({ db, ultimaCarga, verNegocio }: { db: SupabaseClien
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Detalle de ventas con desplazamiento horizontal">
             <table><thead><tr><th>Fecha DTE</th><th>Negocio / NDV</th><th>Documento</th><th>Vehículo</th><th>Sucursal</th><th>Venta neta</th><th>MG1</th><th>MG2</th><th>MG3</th></tr></thead>
               <tbody>{(consulta?.filas ?? []).map(f => <tr key={`${f.negocio}:${f.dte}:${f.folio}`}>
-                <td>{fecha(f.fecha)}</td><td><button type="button" className="netcar-negocio negocio-consulta" onClick={() => verNegocio(f.negocio)} aria-label={`Ver negocio ${f.negocio}`}>{f.negocio}</button><small>{f.nota ? `NDV ${f.nota}` : "Sin NDV"}</small></td>
+                <td>{fecha(f.fecha)}</td><td><a className="netcar-negocio" href={enlaceNetCar(f.negocio)} target="_blank" rel="noopener" aria-label={`Abrir negocio ${f.negocio} en NetCar`}>{f.negocio}</a><small>{f.nota ? `NDV ${f.nota}` : "Sin NDV"}</small></td>
                 <td>{f.dte}<small>{f.folio}</small></td><td>{f.marca ?? "—"}<small>{f.modelo}</small></td><td>{f.sucursal ?? "—"}</td>
                 {[f.venta, f.mg1, f.mg2, f.mg3].map((v, i) => <td key={i} className={`numero ${(v ?? 0) < 0 ? "margen-negativo" : ""}`}>{monto(v)}</td>)}
               </tr>)}</tbody>
@@ -226,3 +167,4 @@ export function VistaVentas({ db, ultimaCarga, verNegocio }: { db: SupabaseClien
     </div>}
   </section>;
 }
+
