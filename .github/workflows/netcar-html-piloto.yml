@@ -7,13 +7,41 @@ permissions:
   id-token: write
 jobs:
   validar:
-    if: github.event.head_commit.message == 'Validar conexión y panel HTML de NetCar'
+    if: github.event.head_commit.message == 'Probar visor HTML de NetCar mediante un enlace privado de servicio'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     env:
       PILOTO_NETCAR_USUARIO: ${{ secrets.NETCAR_USUARIO }}
       PILOTO_NETCAR_CLAVE: ${{ secrets.NETCAR_CLAVE }}
     steps:
+      - name: Publicar acceso de prueba separado del panel de ventas
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "5f0f8aaf27b4738723dd0b6f26bec1b3"
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -eu
+          directorio="$(mktemp -d)"
+          cd "$directorio"
+          mkdir dist
+          cat > wrangler.toml <<'CFG'
+          name = "portillo-netcar-visor-piloto"
+          pages_build_output_dir = "./dist"
+          compatibility_date = "2026-12-09"
+          [[services]]
+          binding = "NETCAR_PILOTO"
+          service = "netcar-visor-piloto"
+          CFG
+          cat > dist/_worker.js <<'JS'
+          export default {
+            fetch(request, env) {
+              if (new URL(request.url).pathname !== "/prueba") return new Response(null, { status: 404 });
+              return env.NETCAR_PILOTO.fetch(request);
+            }
+          };
+          JS
+          printf '%s' 'Prueba de integración' > dist/index.html
+          npx --yes wrangler@4.171.0 pages deploy dist --project-name=portillo-netcar-visor-piloto --branch=main
       - name: Validar los dos negocios autorizados
         run: |
           python3 - <<'PY'
@@ -32,7 +60,7 @@ jobs:
           if not usuario or not clave:
               raise SystemExit("La cuenta de integración no está configurada.")
           import socket
-          host="netcar-visor-piloto.portillosur-netcar.workers.dev"
+          host="portillo-netcar-visor-piloto.pages.dev"
           try:
               socket.getaddrinfo(host,443)
               print("DNS del piloto disponible.",flush=True)
@@ -44,7 +72,7 @@ jobs:
               raise SystemExit(f"No se alcanzó el piloto: {getattr(e, 'reason', e)}") from None
           completas=True
           for negocio in ["169637","112098"]:
-              request=Request("https://netcar-visor-piloto.portillosur-netcar.workers.dev/prueba",
+              request=Request("https://portillo-netcar-visor-piloto.pages.dev/prueba",
                   data=json.dumps({"usuario":usuario,"clave":clave,"negocio":negocio}).encode(),
                   headers={"Authorization":"Bearer "+jwt,"Content-Type":"application/json"})
               try:
