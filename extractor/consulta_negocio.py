@@ -12,11 +12,11 @@ from extractor_8b import BASE, abrir_programa_8b, clave, requerir
 CAMPOS = {
     "precio_final": ("preciofinalvehusadociva", "preciofinalvehusadoexento", "preciofinalvehciva", "preciofinalvehiculociva", "preciofinalvehiculonuevociva", "preciofinalvehseguiva", "preciofinalvehiculo", "precioventaciva"),
     "total_cliente": ("montototalapagar", "montototalapagarciva"),
-    "base_neta": ("valornegocioparamargensiva",),
+    "base_neta": ("valornegocioparamargensiva", "valorbaseparacalculosiva", "valornegocioparamargenexento", "valornegocioparamargen"),
     "costo_neto": ("totalcostossiva",),
     "margen_vehiculo": ("margenventavehiculosiva",),
     "comision": ("comisionexenta",),
-    "margen_empresa": ("totalmargenempresasiva",),
+    "margen_empresa": ("totalmargenempresasiva", "totalmargenempresaexento", "margenempresasiva"),
     "otros": ("totalotros",),
 }
 IMPORTE = re.compile(r"^[\s$]*(-?\s*\$?\s*(?:\d{1,3}(?:\.\d{3})+|\d+))(?:\s|$)")
@@ -25,12 +25,20 @@ IMPORTE = re.compile(r"^[\s$]*(-?\s*\$?\s*(?:\d{1,3}(?:\.\d{3})+|\d+))(?:\s|$)")
 def partidas(filas):
     valores = {}
     for fila in filas:
-        for i, campo in enumerate(fila[:-1]):
+        for i, campo in enumerate(fila):
             etiqueta = clave(campo)
             for destino, candidatos in CAMPOS.items():
-                if destino in valores or etiqueta not in candidatos:
+                if destino in valores:
                     continue
-                valor = IMPORTE.match(fila[i + 1])
+                directo = re.search(r"(?<![a-zA-Z])[-$]?[ \t]*[0-9]", campo)
+                es_etiqueta = etiqueta in candidatos
+                if directo and clave(campo[:directo.start()]) in candidatos:
+                    texto = campo[directo.start():]
+                elif es_etiqueta and i + 1 < len(fila):
+                    texto = fila[i + 1]
+                else:
+                    continue
+                valor = IMPORTE.match(texto)
                 if valor:
                     monto = int(re.sub(r"[^\d-]", "", valor[1]))
                     if abs(monto) <= 999_999_999_999_999:
@@ -66,11 +74,24 @@ async def consultar(negocio):
             print(f"Respuesta de la ficha: HTTP {response.status if response else 0}.", flush=True)
             if response is None or response.status >= 400 or urlsplit(page.url).path.lower() != "/cotizacion/cotshownegocio.aspx":
                 raise RuntimeError("La ficha de NetCar no respondió correctamente")
+            await page.wait_for_function(
+                """() => { const cuerpo=document.body?.innerText.toLowerCase() || '';
+                   return cuerpo.includes('margen empresa') || cuerpo.includes('valor negocio para margen'); }""",
+                timeout=12000,
+            )
             filas = await page.locator("tr").evaluate_all(
                 """rows=>rows.map(row=>Array.from(row.cells, cell=>cell.innerText.trim()))
                  .filter(row=>row.length>1)"""
             )
-            resultado = partidas(filas)
+            texto = await page.locator("body").inner_text()
+            resultado = partidas(filas + [texto.splitlines()])
+            if os.getenv("GITHUB_EVENT_NAME") == "push":
+                candidatos = {
+                    clave(re.split(r"[-$]?[0-9]", celda, maxsplit=1)[0])
+                    for fila in filas for celda in fila
+                }
+                esperados = {etiqueta for etiquetas in CAMPOS.values() for etiqueta in etiquetas}
+                print(f"Etiquetas de catálogo encontradas: {sorted(candidatos & esperados)}.", flush=True)
             print(f"Partidas identificadas: {sorted(resultado)}.", flush=True)
             if not ({"base_neta", "margen_empresa"} & resultado.keys()):
                 raise RuntimeError("No se identificó el resumen comercial de la ficha")
