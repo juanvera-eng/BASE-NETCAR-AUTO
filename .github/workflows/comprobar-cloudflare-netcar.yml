@@ -1,0 +1,39 @@
+name: Comprobar acceso Cloudflare NetCar
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/comprobar-cloudflare-netcar.yml"]
+permissions: {}
+jobs:
+  permisos:
+    if: github.event.head_commit.message == 'Comprobar acceso de Cloudflare para el visor NetCar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      DIAGNOSTICO_CF_TOKEN: ${{ secrets.CLOUDFLARE_BROWSER_TOKEN }}
+    steps:
+      - name: Comprobar el secreto y los permisos de lectura
+        run: |
+          python3 - <<'PY'
+          import os
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError, URLError
+          token=os.environ["DIAGNOSTICO_CF_TOKEN"].strip()
+          if not token:
+              print("Secreto CLOUDFLARE_BROWSER_TOKEN ausente.")
+              raise SystemExit(1)
+          base="https://api.cloudflare.com/client/v4/accounts/5f0f8aaf27b4738723dd0b6f26bec1b3/"
+          habilitado=True
+          for nombre, ruta in [("Browser Run", "browser-rendering/limits"), ("Workers", "workers/scripts")]:
+              consulta=Request(base+ruta, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+              try:
+                  with urlopen(consulta, timeout=8) as respuesta:
+                      print(f"{nombre}: HTTP {respuesta.status}")
+              except HTTPError as error:
+                  print(f"{nombre}: HTTP {error.code}")
+                  habilitado=False
+              except URLError:
+                  print(f"{nombre}: servicio no alcanzable.")
+                  habilitado=False
+          raise SystemExit(0 if habilitado else 1)
+          PY
