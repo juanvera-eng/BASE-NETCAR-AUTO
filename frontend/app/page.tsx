@@ -4,6 +4,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { ArrowDownToLine, CalendarClock, CircleCheck, Database, History, LoaderCircle, LogOut, RefreshCw, Timer, UserRound, Workflow } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { BuscarNegocio, VistaVentas } from "./ventas";
+import { DescargarExcel } from "./descargar-excel";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -177,7 +178,10 @@ export default function Panel() {
           </nav>
           <BuscarNegocio key={userId} token={tokenFicha}/>
           {running && <p className="progress" role="status"><span className="progress-dot" aria-hidden="true"/>{running.estado === "En cola" ? "Esperando ejecutor de GitHub" : running.estado === "Descargando" ? "Descargando el reporte de NetCar" : running.estado === "Validando" ? "Validando el reporte" : "Calculando y guardando en Supabase"}{running.run_id && <a href={`https://github.com/juanvera-eng/BASE-NETCAR-AUTO/actions/runs/${running.run_id}`} target="_blank" rel="noreferrer">Ver ejecución</a>}</p>}
-          {seccion === "ventas" && <VistaVentas key={userId} db={db} ultimaCarga={success?.id ?? null} token={tokenFicha}/>}
+          {seccion === "ventas" && <>
+            {role === "operador" && <DescargarExcel key={userId} db={db}/>}
+            <VistaVentas key={userId} db={db} ultimaCarga={success?.id ?? null} token={tokenFicha}/>
+          </>}
           <div hidden={seccion !== "actualizaciones"}>
           <div className="metrics">
             <article className="panel metric" data-accent="blue">

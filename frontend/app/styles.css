@@ -216,3 +216,10 @@ main { padding-top: clamp(24px, 3vw, 44px); }
 @media (prefers-reduced-motion: reduce) {
   .primary[aria-busy="true"] .refresh-wheel { animation: none; }
 }
+
+.export-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
+.export-error { color: #a12a31; font-size: .9rem; }
+.export-spinner { animation: giro-actualizacion .85s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .export-spinner { animation: none; }
+}
