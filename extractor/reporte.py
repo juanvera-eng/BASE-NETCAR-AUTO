@@ -143,7 +143,7 @@ def convertir(valor, columna):
     return str(valor)
 
 
-def fecha_documento(valor):
+def fecha_documento(valor, campo="Fecha DTE"):
     if isinstance(valor, datetime):
         return valor.date()
     if isinstance(valor, date):
@@ -154,7 +154,7 @@ def fecha_documento(valor):
             return datetime.strptime(texto, formato).date()
         except ValueError:
             continue
-    raise FormatoReporte("Hay documentos de Cierre mes sin una Fecha DTE válida.")
+    raise FormatoReporte(f"Hay documentos de Cierre mes sin una {campo} válida.")
 
 
 def leer_documentos(archivo, hoja, depurar, permitir_nds_faltante, intervalo_dte):
@@ -188,9 +188,18 @@ def claves_cruce(datos):
 def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante=False,
                       intervalo_dte=None, archivo_factura=None):
     datos, columnas = leer_documentos(archivo, hoja, depurar, permitir_nds_faltante, intervalo_dte)
+    # Registrar los folios de Autorizado antes del filtro para evitar que regresen por Factura.
+    autorizados = {clave for clave in claves_cruce(datos) if all(clave)} if archivo_factura is not None else set()
+    if intervalo_dte is not None:
+        desde, hasta = map(date.fromisoformat, intervalo_dte)
+        fechas_factura = datos["FECHA FACTURA"].map(
+            lambda valor: None if netcar.vacio(valor) else fecha_documento(valor, "Fecha Factura")
+        )
+        factura_en_mes = fechas_factura.between(desde, hasta)
+        print(f"Fecha Factura en Autorizado: {int((~factura_en_mes).sum())} filas excluidas.", flush=True)
+        datos = datos.loc[factura_en_mes]
     if archivo_factura is not None:
         facturas, _ = leer_documentos(archivo_factura, hoja, depurar, permitir_nds_faltante, intervalo_dte)
-        autorizados = {clave for clave in claves_cruce(datos) if all(clave)}
         adicionales = facturas.loc[[clave not in autorizados for clave in claves_cruce(facturas)]]
         print(f"Cruce por Fecha DTE: {len(datos)} filas de autorizado, {len(facturas)} de factura, "
               f"{len(adicionales)} adicionales antes de depurar.", flush=True)
