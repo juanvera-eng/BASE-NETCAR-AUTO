@@ -145,9 +145,9 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
         <article className="panel"><p>Venta neta</p><strong>{monto(resumen.venta)}</strong></article>
         <article className="panel"><p>Margen 3</p><strong className={resumen.margen < 0 ? "margen-negativo" : ""}>{monto(resumen.margen)}</strong></article>
       </div>
-      {categorias.length > 0 && <div className="panel ventas-grafico"><h2>Margen 3 por marca y Seminuevos</h2>
-        <ul aria-label="Margen 3 por marca y Seminuevos">{categorias.map(m => <li key={m.categoria}>
-          <span>{m.categoria}</span><span className="ventas-barra" aria-hidden="true">
+      {categorias.length > 0 && <div className="panel ventas-grafico"><h2>MARGEN 3</h2>
+        <ul aria-label="MARGEN 3">{categorias.map(m => <li key={m.categoria}>
+          <span>{m.categoria === "Seminuevos" ? "SEMINUEVOS" : m.categoria}</span><span className="ventas-barra" aria-hidden="true">
             <i className={(m.margen ?? 0) < 0 ? "negativa" : ""} style={{ width: `${Math.abs(m.margen ?? 0) / escala * 100}%` }}/>
           </span><strong className={(m.margen ?? 0) < 0 ? "margen-negativo" : ""}>{(m.margen ?? 0) < 0 ? <ArrowDownRight size={14} aria-hidden="true"/> : <ArrowUpRight size={14} aria-hidden="true"/>}{monto(m.margen)}</strong>
         </li>)}</ul>
