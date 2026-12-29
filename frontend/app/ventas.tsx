@@ -16,7 +16,7 @@ type Consulta = {
   opciones: { sucursales: string[]; marcas: string[]; dtes: string[]; tipo_vehiculo: string | null } | null;
 };
 
-const limpia = { desde: "", hasta: "", sucursal: "", tipoVehiculo: "", marca: "", dte: "", signo: "", busqueda: "" };
+const limpia = { desde: "", hasta: "", sucursal: "", tipoVehiculo: "", marca: "", dte: "", busqueda: "" };
 const moneda = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" });
 const entero = new Intl.NumberFormat("es-CL");
 const monto = (valor: number | null) => valor === null ? "—" : moneda.format(valor);
@@ -68,7 +68,7 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
         p_busqueda: filtros.busqueda || null,
         p_tipo_vehiculo: filtros.tipoVehiculo || null,
         p_desde: filtros.desde || null, p_hasta: filtros.hasta || null, p_sucursal: filtros.sucursal || null,
-        p_marca: filtros.marca || null, p_dte: filtros.dte || null, p_signo: filtros.signo || null,
+        p_marca: filtros.marca || null, p_dte: filtros.dte || null,
         p_pagina: pagina,
       }).abortSignal(ctrl.signal);
       if (ctrl.signal.aborted) return;
@@ -135,16 +135,12 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
             {valores.map(valor => <option key={valor} value={key === "tipoVehiculo" ? valor.toLowerCase() : valor}>{valor}</option>)}
           </select>
         </label>)}
-        <label>Margen 3<select value={filtros.signo} onChange={e => filtrar("signo", e.target.value)}>
-          <option value="">Todos</option><option value="positivo">Positivo</option><option value="negativo">Negativo</option><option value="cero">En cero</option>
-        </select></label>
       </div>
     </div>
     {error && <p role="alert" className="notice ventas-error">No se pudieron consultar las ventas.</p>}
     {cargando && <p className="ventas-cargando" role="status">Consultando ventas…</p>}
     {resumen && !error && <div aria-busy={cargando}>
       <div className="ventas-kpis">
-        <article className="panel"><p>Documentos</p><strong>{entero.format(resumen.documentos)}</strong></article>
         <article className="panel"><p>Unidades netas</p><strong>{entero.format(resumen.unidades)}</strong></article>
         <article className="panel"><p>Venta neta</p><strong>{monto(resumen.venta)}</strong></article>
         <article className="panel"><p>Margen 3</p><strong className={resumen.margen < 0 ? "margen-negativo" : ""}>{monto(resumen.margen)}</strong></article>

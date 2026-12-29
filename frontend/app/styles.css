@@ -38,11 +38,11 @@ form label{display:grid;gap:6px;margin:15px 0;font-size:.92rem}input{border:1px 
 .filtros-titulo,.ventas-paginacion,.nota-encabezado{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .filtros-titulo h2,.nota-encabezado h2{margin:0}
 .filtros-titulo .quiet{padding:6px 11px}
-.filtros-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:12px;margin-top:12px}
+.filtros-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:12px}
 .filtros-grid label{display:grid;gap:6px;color:var(--muted);font-size:.85rem;font-weight:650;min-width:0}
 .filtros-grid input,.filtros-grid select{width:100%;min-width:0;padding:9px 8px;background:var(--white);color:var(--ink);border:1px solid #abbdd5;border-radius:7px;font:inherit}
 select:focus-visible,a:focus-visible,.table-wrap:focus-visible{outline:3px solid #5c99ff;outline-offset:3px}
-.ventas-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.ventas-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}
 .ventas-kpis p{font-size:.86rem;margin-bottom:7px}.ventas-kpis strong{font-size:clamp(1.05rem,2.2vw,1.65rem);font-variant-numeric:tabular-nums;letter-spacing:-.025em;overflow-wrap:anywhere}
 .ventas-grafico{margin-bottom:16px}
 .ventas-grafico ul{list-style:none;padding:0;margin:15px 0 0;display:grid;gap:10px}
