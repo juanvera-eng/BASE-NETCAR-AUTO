@@ -12,11 +12,11 @@ type Venta = {
 type Consulta = {
   resumen: { documentos: number; unidades: number; venta: number; margen: number };
   filas: Venta[];
-  por_marca: { marca: string; margen: number | null }[];
-  opciones: { sucursales: string[]; marcas: string[]; dtes: string[] } | null;
+  por_categoria: { categoria: string; margen: number | null }[];
+  opciones: { sucursales: string[]; marcas: string[]; dtes: string[]; tipo_vehiculo: string | null } | null;
 };
 
-const limpia = { desde: "", hasta: "", sucursal: "", marca: "", dte: "", signo: "", busqueda: "" };
+const limpia = { desde: "", hasta: "", sucursal: "", tipoVehiculo: "", marca: "", dte: "", signo: "", busqueda: "" };
 const moneda = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" });
 const entero = new Intl.NumberFormat("es-CL");
 const monto = (valor: number | null) => valor === null ? "—" : moneda.format(valor);
@@ -66,6 +66,7 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
     void (async () => {
       const { data, error: fallo } = await db.rpc("netcar_panel_ventas", {
         p_busqueda: filtros.busqueda || null,
+        p_tipo_vehiculo: filtros.tipoVehiculo || null,
         p_desde: filtros.desde || null, p_hasta: filtros.hasta || null, p_sucursal: filtros.sucursal || null,
         p_marca: filtros.marca || null, p_dte: filtros.dte || null, p_signo: filtros.signo || null,
         p_pagina: pagina,
@@ -87,17 +88,23 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
   }, [db, filtros, pagina, ultimaCarga]);
 
   function filtrar(campo: keyof typeof limpia, valor: string) {
-    setFiltros({ ...filtros, [campo]: valor });
+    setFiltros(previos => ({
+      ...previos,
+      ...(campo === "tipoVehiculo" ? { marca: "" } : {}),
+      [campo]: valor,
+    }));
     setPagina(0);
   }
 
   const opciones = consulta?.opciones;
   const resumen = consulta?.resumen;
-  const marcas = consulta?.por_marca ?? [];
-  const escala = Math.max(1, ...marcas.map((m) => Math.abs(m.margen ?? 0)));
+  const marcasListas = opciones != null && (opciones.tipo_vehiculo ?? "") === filtros.tipoVehiculo;
+  const categorias = consulta?.por_categoria ?? [];
+  const escala = Math.max(1, ...categorias.map(c => Math.abs(c.margen ?? 0)));
   const columnas = [
     { key: "sucursal", etiqueta: "Sucursal", valores: opciones?.sucursales ?? [] },
-    { key: "marca", etiqueta: "Marca", valores: opciones?.marcas ?? [] },
+    { key: "tipoVehiculo", etiqueta: "Tipo de vehículo", valores: ["Nuevo", "Usado"] },
+    { key: "marca", etiqueta: "Marca", valores: marcasListas ? (opciones?.marcas ?? []) : [] },
     { key: "dte", etiqueta: "Tipo DTE", valores: opciones?.dtes ?? [] },
   ] as const;
 
@@ -122,8 +129,12 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
       <div className="filtros-grid">
         <label>Desde<input type="date" max={filtros.hasta || undefined} value={filtros.desde} onChange={e => filtrar("desde", e.target.value)}/></label>
         <label>Hasta<input type="date" min={filtros.desde || undefined} value={filtros.hasta} onChange={e => filtrar("hasta", e.target.value)}/></label>
-        {columnas.map(({ key, etiqueta, valores }) => <label key={key}>{etiqueta}<select value={filtros[key]} onChange={e => filtrar(key, e.target.value)}>
-          <option value="">Todos</option>{valores.map(v => <option key={v}>{v}</option>)}</select></label>)}
+        {columnas.map(({ key, etiqueta, valores }) => <label key={key}>{etiqueta}
+          <select value={filtros[key]} disabled={key === "marca" && !marcasListas} onChange={e => filtrar(key, e.target.value)}>
+            <option value="">Todos</option>
+            {valores.map(valor => <option key={valor} value={key === "tipoVehiculo" ? valor.toLowerCase() : valor}>{valor}</option>)}
+          </select>
+        </label>)}
         <label>Margen 3<select value={filtros.signo} onChange={e => filtrar("signo", e.target.value)}>
           <option value="">Todos</option><option value="positivo">Positivo</option><option value="negativo">Negativo</option><option value="cero">En cero</option>
         </select></label>
@@ -138,9 +149,9 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
         <article className="panel"><p>Venta neta</p><strong>{monto(resumen.venta)}</strong></article>
         <article className="panel"><p>Margen 3</p><strong className={resumen.margen < 0 ? "margen-negativo" : ""}>{monto(resumen.margen)}</strong></article>
       </div>
-      {marcas.length > 0 && <div className="panel ventas-grafico"><h2>Margen 3 por marca</h2>
-        <ul aria-label="Marcas con mayor margen absoluto">{marcas.map(m => <li key={m.marca}>
-          <span>{m.marca}</span><span className="ventas-barra" aria-hidden="true">
+      {categorias.length > 0 && <div className="panel ventas-grafico"><h2>Margen 3 por marca y Seminuevos</h2>
+        <ul aria-label="Margen 3 por marca y Seminuevos">{categorias.map(m => <li key={m.categoria}>
+          <span>{m.categoria}</span><span className="ventas-barra" aria-hidden="true">
             <i className={(m.margen ?? 0) < 0 ? "negativa" : ""} style={{ width: `${Math.abs(m.margen ?? 0) / escala * 100}%` }}/>
           </span><strong className={(m.margen ?? 0) < 0 ? "margen-negativo" : ""}>{(m.margen ?? 0) < 0 ? <ArrowDownRight size={14} aria-hidden="true"/> : <ArrowUpRight size={14} aria-hidden="true"/>}{monto(m.margen)}</strong>
         </li>)}</ul>
@@ -151,7 +162,7 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
             <table><thead><tr><th>Fecha DTE</th><th>Negocio / NDV</th><th>Documento</th><th>Vehículo</th><th>Sucursal</th><th>Venta neta</th><th>MG1</th><th>MG2</th><th>MG3</th></tr></thead>
               <tbody>{(consulta?.filas ?? []).map(f => <tr key={`${f.negocio}:${f.dte}:${f.folio}`}>
                 <td>{fecha(f.fecha)}</td><td>{token ? <button type="submit" form="abrir-ficha-netcar" name="negocio" value={f.negocio} className="netcar-negocio negocio-consulta" aria-label={`Abrir negocio ${f.negocio} en NetCar`}>{f.negocio}</button> : f.negocio}<small>{f.nota ? `NDV ${f.nota}` : "Sin NDV"}</small></td>
-                <td>{f.dte}<small>{f.folio}</small></td><td>{f.marca ?? "—"}<small>{f.modelo}</small></td><td>{f.sucursal ?? "—"}</td>
+                <td>{f.dte}<small>{f.folio}</small></td><td>{f.marca ?? "—"}<small>{f.modelo}</small><small>{f.tipo_vehiculo === "usado" ? "Usado · Seminuevos" : f.tipo_vehiculo === "nuevo" ? "Nuevo" : "Sin clasificar"}</small></td><td>{f.sucursal ?? "—"}</td>
                 {[f.venta, f.mg1, f.mg2, f.mg3].map((v, i) => <td key={i} className={`numero ${(v ?? 0) < 0 ? "margen-negativo" : ""}`}>{monto(v)}</td>)}
               </tr>)}</tbody>
             </table>
