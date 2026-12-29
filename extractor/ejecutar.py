@@ -32,12 +32,19 @@ def ejecutar():
     fase = "descarga"
     try:
         with TemporaryDirectory(prefix="netcar-8b-") as directorio:
-            archivo = asyncio.run(asyncio.wait_for(netcar.descargar_8b(Path(directorio), intervalo), timeout=720))
-            print(f"Descarga completada: {archivo.suffix}, {archivo.stat().st_size} bytes.", flush=True)
+            archivos = asyncio.run(asyncio.wait_for(
+                netcar.descargar_reportes_8b(Path(directorio), intervalo, ("autorizado", "factura")),
+                timeout=900,
+            ))
+            for criterio, archivo in archivos.items():
+                print(f"Descarga por {criterio}: {archivo.suffix}, {archivo.stat().st_size} bytes.", flush=True)
             fase = "validación"
             if not operacion("validar", id=solicitud)["ok"]:
                 raise RuntimeError("Venció la ejecución.")
-            filas = filas_publicables(archivo, permitir_nds_faltante=True, intervalo_dte=intervalo)
+            filas = filas_publicables(
+                archivos["autorizado"], permitir_nds_faltante=True, intervalo_dte=intervalo,
+                archivo_factura=archivos["factura"],
+            )
         if not filas:
             resultado = operacion("sin_datos", id=solicitud)
         elif not publicar:

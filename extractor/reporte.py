@@ -157,7 +157,7 @@ def fecha_documento(valor):
     raise FormatoReporte("Hay documentos de Cierre mes sin una Fecha DTE válida.")
 
 
-def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante=False, intervalo_dte=None):
+def leer_documentos(archivo, hoja, depurar, permitir_nds_faltante, intervalo_dte):
     _, datos, columnas = leer_formato(archivo, hoja, permitir_nds_faltante=permitir_nds_faltante)
     if intervalo_dte is not None:
         desde, hasta = map(date.fromisoformat, intervalo_dte)
@@ -168,6 +168,33 @@ def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante
         en_mes = fechas.between(desde, hasta)
         datos = datos.loc[en_mes].copy()
         datos["FECHA DTE"] = fechas.loc[en_mes].map(date.isoformat)
+    return datos, columnas
+
+
+def clave_documento(negocio, tipo, folio):
+    patron = r"(\d+)(?:\s*\([^()]+\))?" if tipo == "NC" else r"(\d+)"
+    coincidencia = re.fullmatch(patron, folio)
+    return negocio, tipo, netcar.identificador(coincidencia.group(1)) if coincidencia else ""
+
+
+def claves_cruce(datos):
+    campos = datos[["N° NEGOCIO", "TIPO DTE", "N° FACTURA/NC"]]
+    return [
+        clave_documento(netcar.identificador(negocio), netcar.tipo_dte(tipo), netcar.identificador(folio))
+        for negocio, tipo, folio in campos.itertuples(index=False, name=None)
+    ]
+
+
+def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante=False,
+                      intervalo_dte=None, archivo_factura=None):
+    datos, columnas = leer_documentos(archivo, hoja, depurar, permitir_nds_faltante, intervalo_dte)
+    if archivo_factura is not None:
+        facturas, _ = leer_documentos(archivo_factura, hoja, depurar, permitir_nds_faltante, intervalo_dte)
+        autorizados = {clave for clave in claves_cruce(datos) if all(clave)}
+        adicionales = facturas.loc[[clave not in autorizados for clave in claves_cruce(facturas)]]
+        print(f"Cruce por Fecha DTE: {len(datos)} filas de autorizado, {len(facturas)} de factura, "
+              f"{len(adicionales)} adicionales antes de depurar.", flush=True)
+        datos = pd.concat([datos, adicionales], ignore_index=True)
     limpio = netcar.depurar(datos, columnas).limpio if depurar else datos
     if limpio.empty:
         return []
@@ -181,8 +208,7 @@ def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante
         # La columna estado se utiliza literalmente para la fórmula de Excel.
         if netcar.estado(registro["estado"]) == "mes":
             registro["estado"] = "Cierre mes"
-        folio = re.fullmatch(r"(\d+)(?:\s*\([^()]+\))?" if registro["tipo_dte"] == "NC" else r"(\d+)",registro["n_factura_nc"])
-        clave = registro["n_negocio"], registro["tipo_dte"], netcar.identificador(folio.group(1)) if folio else ""
+        clave = clave_documento(registro["n_negocio"], registro["tipo_dte"], registro["n_factura_nc"])
         if not clave[0].isdigit() or not clave[1] or not clave[2] or clave in claves:
             raise netcar.ControlNoVerificable("Falta un folio válido o el mismo documento está repetido. La base se conserva.")
         claves.add(clave)

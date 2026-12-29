@@ -543,7 +543,18 @@ async def fijar_mes(frame, inicio, fin):
     return rango
 
 
+TIPOS_FECHA_8B = {
+    "autorizado": ("Fecha de negocio autorizado", {"fechanegocioautorizado", "fechadenegocioautorizado"}),
+    "factura": ("Fecha factura", {"fechafactura", "fechadefactura"}),
+}
+
+
 async def descargar_8b(carpeta, periodo, visible=False):
+    reportes = await descargar_reportes_8b(carpeta, periodo, ("autorizado",), visible=visible)
+    return reportes["autorizado"]
+
+
+async def descargar_reportes_8b(carpeta, periodo, tipos_fecha, *, visible=False):
     from playwright.async_api import async_playwright
     requerir("NETCAR_USUARIO", "NETCAR_CLAVE")
     carpeta = Path(carpeta)
@@ -586,32 +597,36 @@ async def descargar_8b(carpeta, periodo, visible=False):
             LOGGER.info("Sesión iniciada en Netcar.")
             pagina, frame = await abrir_programa_8b(contexto, pagina)
             LOGGER.info("Formulario 8B identificado.")
-            tipo, valores_tipo = await seleccionar(frame, "Tipo Fecha", [{"fechanegocioautorizado", "fechadenegocioautorizado"}])
-            est, valores_estado = await seleccionar(frame, "Estado", [{"cierremes", "cierredemes"}])
-            await fijar_mes(frame, *periodo)
-            buscar = await localizar_accion(frame, "Buscar")
-            await buscar.click()
-            LOGGER.info("Búsqueda 8B iniciada.")
-            await pagina.wait_for_timeout(400)
-            await frame.wait_for_function("() => !window.jQuery || window.jQuery.active === 0", timeout=180000)
-            exportar = await localizar_accion(frame, "Excel por Folio", timeout_ms=180000)
-            # Los filtros se vuelven a verificar después de la búsqueda.
-            for control, esperado in ((tipo, valores_tipo), (est, valores_estado)):
-                actual = await control.locator("option:checked").evaluate_all("els=>els.map(e=>e.value)")
-                if set(actual) != set(esperado):
-                    raise RuntimeError("Un filtro cambió después de buscar; no se descargará el informe.")
-            async with pagina.expect_download(timeout=180000) as pendiente:
-                await exportar.click()
-            descarga = await pendiente.value
-            extension = Path(descarga.suggested_filename).suffix.lower()
-            if extension not in {".xlsx", ".xls"}:
-                raise RuntimeError("La descarga de Netcar no tiene extensión Excel reconocida.")
-            original = carpeta / f"Original_8B_{datetime.now(CHILE):%Y%m%d_%H%M%S_%f}{extension}"
-            await descarga.save_as(str(original))
-            if await descarga.failure():
-                raise RuntimeError("No se completó la descarga de Excel por Folio.")
-            LOGGER.info("Excel original guardado en %s", original)
-            return original
+            reportes = {}
+            for criterio in tipos_fecha:
+                etiqueta, alternativas = TIPOS_FECHA_8B[criterio]
+                tipo, valores_tipo = await seleccionar(frame, etiqueta, [alternativas])
+                est, valores_estado = await seleccionar(frame, "Estado", [{"cierremes", "cierredemes"}])
+                await fijar_mes(frame, *periodo)
+                buscar = await localizar_accion(frame, "Buscar")
+                await buscar.click()
+                LOGGER.info("Búsqueda 8B iniciada por %s.", etiqueta)
+                await pagina.wait_for_timeout(400)
+                await frame.wait_for_function("() => !window.jQuery || window.jQuery.active === 0", timeout=180000)
+                exportar = await localizar_accion(frame, "Excel por Folio", timeout_ms=180000)
+                # Los filtros se vuelven a verificar después de la búsqueda.
+                for control, esperado in ((tipo, valores_tipo), (est, valores_estado)):
+                    actual = await control.locator("option:checked").evaluate_all("els=>els.map(e=>e.value)")
+                    if set(actual) != set(esperado):
+                        raise RuntimeError("Un filtro cambió después de buscar; no se descargará el informe.")
+                async with pagina.expect_download(timeout=180000) as pendiente:
+                    await exportar.click()
+                descarga = await pendiente.value
+                extension = Path(descarga.suggested_filename).suffix.lower()
+                if extension not in {".xlsx", ".xls"}:
+                    raise RuntimeError("La descarga de Netcar no tiene extensión Excel reconocida.")
+                original = carpeta / f"Original_8B_{datetime.now(CHILE):%Y%m%d_%H%M%S_%f}{extension}"
+                await descarga.save_as(str(original))
+                if await descarga.failure():
+                    raise RuntimeError("No se completó la descarga de Excel por Folio.")
+                LOGGER.info("Excel original guardado en %s", original)
+                reportes[criterio] = original
+            return reportes
         except Exception:
             try:
                 diagnostico = await diagnostico_navegacion(contexto, actividad)
