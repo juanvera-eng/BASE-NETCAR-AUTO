@@ -143,8 +143,31 @@ def convertir(valor, columna):
     return str(valor)
 
 
-def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante=False):
+def fecha_documento(valor):
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    texto = str(valor).strip()[:10]
+    for formato in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(texto, formato).date()
+        except ValueError:
+            continue
+    raise FormatoReporte("Hay documentos de Cierre mes sin una Fecha DTE válida.")
+
+
+def filas_publicables(archivo, hoja=None, *, depurar=True, permitir_nds_faltante=False, intervalo_dte=None):
     _, datos, columnas = leer_formato(archivo, hoja, permitir_nds_faltante=permitir_nds_faltante)
+    if intervalo_dte is not None:
+        desde, hasta = map(date.fromisoformat, intervalo_dte)
+        if depurar:
+            columna_estado = netcar.localizar_columnas(columnas)["estado"]
+            datos = datos.loc[datos[columna_estado].map(netcar.estado) == "mes"]
+        fechas = datos["FECHA DTE"].map(fecha_documento)
+        en_mes = fechas.between(desde, hasta)
+        datos = datos.loc[en_mes].copy()
+        datos["FECHA DTE"] = fechas.loc[en_mes].map(date.isoformat)
     limpio = netcar.depurar(datos, columnas).limpio if depurar else datos
     if limpio.empty:
         return []

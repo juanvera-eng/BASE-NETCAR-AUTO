@@ -37,7 +37,7 @@ def ejecutar():
             fase = "validación"
             if not operacion("validar", id=solicitud)["ok"]:
                 raise RuntimeError("Venció la ejecución.")
-            filas = filas_publicables(archivo, permitir_nds_faltante=True)
+            filas = filas_publicables(archivo, permitir_nds_faltante=True, intervalo_dte=intervalo)
         if not filas:
             resultado = operacion("sin_datos", id=solicitud)
         elif not publicar:
