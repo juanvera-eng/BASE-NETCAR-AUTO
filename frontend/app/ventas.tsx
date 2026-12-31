@@ -119,7 +119,7 @@ export function VistaVentas({ db, ultimaCarga, token }: { db: SupabaseClient; ul
         filtrar("busqueda", texto.trim());
       }}>
         <label>Buscar en la base<input type="search" name="busqueda" maxLength={100} value={texto}
-          placeholder="Negocio, NDV, folio, marca o modelo" onChange={event => {
+          placeholder="Negocio, NDV, folio, VIN, patente, marca o modelo" onChange={event => {
             const valor = event.target.value;
             setTexto(valor);
             if (!valor && filtros.busqueda) filtrar("busqueda", "");
